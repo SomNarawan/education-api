@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\GradeCalculations;
 
 use App\Models\Student;
 use App\Services\GradeCalculations\GradeCalculationJsonStore;

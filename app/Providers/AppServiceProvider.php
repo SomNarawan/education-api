@@ -4,8 +4,8 @@ namespace App\Providers;
 
 use App\Auth\AuthContext;
 use App\Contracts\CmisApi;
-use App\Services\CmisService;
-use App\Services\QueueWorkerHeartbeat;
+use App\Services\External\CmisService;
+use App\Services\Health\QueueWorkerHeartbeat;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Support\Facades\DB;

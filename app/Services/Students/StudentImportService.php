@@ -9,7 +9,7 @@ use App\Models\DataImport;
 use App\Models\ImportType;
 use App\Models\Student;
 use App\Services\Excel\XlsxDataValidationWriter;
-use App\Services\ListOfValueService;
+use App\Services\ListOfValues\ListOfValueService;
 use App\Services\StudyPlans\StudentStudyPlanService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;

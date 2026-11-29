@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\AcademicCalendars;
 
 use Illuminate\Support\Facades\Http;
 use RuntimeException;

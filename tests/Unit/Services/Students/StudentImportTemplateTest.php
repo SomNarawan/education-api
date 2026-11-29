@@ -5,7 +5,7 @@ namespace Tests\Unit\Services\Students;
 use App\Actions\Students\SaveStudent;
 use App\Enums\ListOfValueType;
 use App\Services\Excel\XlsxDataValidationWriter;
-use App\Services\ListOfValueService;
+use App\Services\ListOfValues\ListOfValueService;
 use App\Services\Students\StudentImportService;
 use App\Services\StudyPlans\StudentStudyPlanService;
 use DOMDocument;

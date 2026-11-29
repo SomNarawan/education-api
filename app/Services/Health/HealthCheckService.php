@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Health;
 
 use Closure;
 use Illuminate\Support\Facades\Cache;

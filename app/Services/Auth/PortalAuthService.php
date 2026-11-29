@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Auth;
 
 use Closure;
 use Illuminate\Http\Client\ConnectionException;

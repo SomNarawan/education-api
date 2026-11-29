@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Services\Auth\JwtIssuer;
 use App\Services\Grades\StudentGradeJsonGenerator;
-use App\Services\JwtIssuer;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;

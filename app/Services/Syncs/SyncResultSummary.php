@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Syncs;
 
 use App\Constants\Status;
 

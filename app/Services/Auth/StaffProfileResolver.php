@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Auth;
+
+use App\Services\External\PersonnelApiService;
 
 use App\Models\SystemDepartment;
 use Illuminate\Support\Facades\Log;

@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\AcademicCalendars;
+
+use App\Services\Syncs\SyncResultSummary;
 
 use App\Models\Sync;
 use Throwable;

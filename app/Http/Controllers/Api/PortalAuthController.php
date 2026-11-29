@@ -7,10 +7,10 @@ use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\PortalLoginRequest;
 use App\Models\AuthSession;
-use App\Services\JwtIssuer;
-use App\Services\PortalAuthResult;
-use App\Services\PortalAuthService;
-use App\Services\StaffProfileResolver;
+use App\Services\Auth\JwtIssuer;
+use App\Services\Auth\PortalAuthResult;
+use App\Services\Auth\PortalAuthService;
+use App\Services\Auth\StaffProfileResolver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 

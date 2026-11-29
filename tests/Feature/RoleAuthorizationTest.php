@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Services\JwtIssuer;
+use App\Services\Auth\JwtIssuer;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;

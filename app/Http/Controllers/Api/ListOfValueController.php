@@ -6,7 +6,7 @@ use App\Enums\ListOfValueType;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ListOfValue\ListOfValueRequest;
-use App\Services\ListOfValueService;
+use App\Services\ListOfValues\ListOfValueService;
 use Illuminate\Http\JsonResponse;
 
 class ListOfValueController extends Controller

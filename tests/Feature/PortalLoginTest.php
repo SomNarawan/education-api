@@ -3,9 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\AuthSession;
-use App\Services\JwtIssuer;
-use App\Services\JwtVerifier;
-use App\Services\PersonnelApiService;
+use App\Services\Auth\JwtIssuer;
+use App\Services\Auth\JwtVerifier;
+use App\Services\External\PersonnelApiService;
 use Closure;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;

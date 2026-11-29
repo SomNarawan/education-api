@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Auth\AuthContext;
 use App\Auth\StudentAccess;
 use App\Models\Student;
-use App\Services\JwtIssuer;
+use App\Services\Auth\JwtIssuer;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;

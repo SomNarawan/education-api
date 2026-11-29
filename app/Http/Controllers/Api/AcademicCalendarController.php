@@ -8,8 +8,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\AcademicCalendar\ListAcademicCalendarsRequest;
 use App\Http\Requests\AcademicCalendar\SyncAcademicCalendarsRequest;
 use App\Http\Responses\SyncResponse;
-use App\Services\AcademicCalendarJsonStore;
-use App\Services\AcademicCalendarSyncService;
+use App\Services\AcademicCalendars\AcademicCalendarJsonStore;
+use App\Services\AcademicCalendars\AcademicCalendarSyncService;
 use Illuminate\Http\JsonResponse;
 use Throwable;
 

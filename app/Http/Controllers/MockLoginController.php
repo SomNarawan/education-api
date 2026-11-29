@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Constants\HttpStatus;
 use App\Models\Student;
-use App\Services\JwtIssuer;
+use App\Services\Auth\JwtIssuer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;

@@ -9,7 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Responses\SyncResponse;
 use App\Models\Sync;
 use App\Models\SyncType;
-use App\Services\SystemMasterDataSyncService;
+use App\Services\SystemMasterData\SystemMasterDataSyncService;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

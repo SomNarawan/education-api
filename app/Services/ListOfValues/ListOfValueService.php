@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\ListOfValues;
 
 use App\Constants\Status;
 use App\Constants\StudySemester;

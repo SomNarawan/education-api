@@ -1,6 +1,9 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\SystemMasterData;
+
+use App\Services\External\PersonnelApiService;
+use App\Services\Syncs\SyncResultSummary;
 
 use App\Models\Sync;
 use App\Models\SystemDepartment;

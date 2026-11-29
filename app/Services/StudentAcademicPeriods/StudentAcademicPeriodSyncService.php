@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\StudentAcademicPeriods;
 
 use App\Services\AcademicCalendars\AcademicCalendarPeriodResolver;
 use App\Services\StudentAcademicPeriods\AcademicStandingCalculator;

@@ -8,7 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StudentAcademicPeriod\StudentAcademicPeriodSyncRequest;
 use App\Http\Responses\StudentAcademicPeriodSyncResponse;
 use App\Models\StudentAcademicPeriodSync;
-use App\Services\StudentAcademicPeriodSyncService;
+use App\Services\StudentAcademicPeriods\StudentAcademicPeriodSyncService;
 use Illuminate\Http\JsonResponse;
 use Throwable;
 

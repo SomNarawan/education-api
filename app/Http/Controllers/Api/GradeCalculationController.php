@@ -10,7 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\GradeCalculation\ListGradeCalculationsRequest;
 use App\Http\Requests\GradeCalculation\StoreGradeCalculationRequest;
 use App\Models\Student;
-use App\Services\GradeCalculationService;
+use App\Services\GradeCalculations\GradeCalculationService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

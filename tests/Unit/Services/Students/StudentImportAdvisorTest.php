@@ -6,7 +6,7 @@ use App\Actions\Students\SaveStudent;
 use App\Constants\Status;
 use App\Enums\ListOfValueType;
 use App\Models\Student;
-use App\Services\ListOfValueService;
+use App\Services\ListOfValues\ListOfValueService;
 use App\Services\Students\StudentImportService;
 use App\Services\StudyPlans\StudentStudyPlanService;
 use Illuminate\Database\Schema\Blueprint;

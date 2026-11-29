@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services;
+namespace App\Services\Auth;
 
 /**
  * Answer of one check against the central systems. "rejected" means they

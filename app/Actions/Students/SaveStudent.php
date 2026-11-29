@@ -7,7 +7,7 @@ use App\Models\Student;
 use App\Models\StudentGuardianPhoneHistory;
 use App\Models\StudentStatus;
 use App\Services\StudentAcademicPeriods\AcademicStandingCalculator;
-use App\Services\StudentAcademicPeriodSyncService;
+use App\Services\StudentAcademicPeriods\StudentAcademicPeriodSyncService;
 use App\Services\StudyPlans\StudentStudyPlanService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
