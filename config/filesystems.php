@@ -17,6 +17,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | JSON Data Disk
+    |--------------------------------------------------------------------------
+    |
+    | Holds the data/ JSON files: study plans, academic calendars, grade
+    | calculations and the per-student files generated from imported grades.
+    | They are kept out of the database on purpose. Every app server must see
+    | the same disk, and it must be part of the backups.
+    |
+    */
+
+    'json_data_disk' => env('JSON_DATA_DISK', 'local'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Filesystem Disks
     |--------------------------------------------------------------------------
     |

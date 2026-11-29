@@ -4,6 +4,7 @@ namespace App\Services\Students;
 
 use App\Constants\StudySemester;
 use App\Services\Storage\LocalJsonFileStore;
+use App\Services\Storage\StudentDataPaths;
 use App\Services\StudyPlans\StudentStudyPlanStore;
 use App\Services\StudyPlans\StudyPlanPayload;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -53,7 +54,7 @@ class AdvisorHistoryService
                 continue;
             }
 
-            $payload = $this->read("data/grade_attempts/{$code}.json") ?? [];
+            $payload = $this->read(StudentDataPaths::gradeAttempts($code)) ?? [];
             $attempts = array_is_list($payload) ? $payload : ($payload['grade_attempts'] ?? []);
             $attempts = array_values(array_filter($attempts, 'is_array'));
             if ($attempts === []) {

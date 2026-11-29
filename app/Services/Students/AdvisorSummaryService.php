@@ -4,6 +4,7 @@ namespace App\Services\Students;
 
 use App\Constants\Status;
 use App\Services\Storage\LocalJsonFileStore;
+use App\Services\Storage\StudentDataPaths;
 use Illuminate\Support\Facades\DB;
 use JsonException;
 
@@ -241,7 +242,7 @@ class AdvisorSummaryService
         }
 
         try {
-            $notPass = $this->jsonFiles->read("data/enrollments_not_pass/{$studentCode}.json");
+            $notPass = $this->jsonFiles->read(StudentDataPaths::enrollmentsNotPass($studentCode));
         } catch (JsonException) {
             return null;
         }

@@ -5,9 +5,11 @@ namespace App\Services\Grades;
 use App\Exceptions\GradeImportRowException;
 use App\Models\Student;
 use App\Services\Storage\LocalJsonFileStore;
+use App\Services\Storage\StudentDataPaths;
 use App\Services\StudyPlans\StudyPlanPayload;
+use Closure;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
 class StudentGradeJsonGenerator
@@ -24,7 +26,65 @@ class StudentGradeJsonGenerator
         private readonly LocalJsonFileStore $jsonFiles,
     ) {}
 
+    // Each entry point reads, merges and rewrites several files of one
+    // student. The lock keeps two imports or resets of the same student
+    // from interleaving and leaving the files out of step.
+
     public function generate(
+        string $studentCode,
+        array $newAttempts,
+        array $planResponse,
+        int $studyPlanId,
+        ?int $importId = null,
+    ): void {
+        $this->locked($studentCode, fn () => $this->generateUnlocked(
+            $studentCode, $newAttempts, $planResponse, $studyPlanId, $importId,
+        ));
+    }
+
+    public function recalculate(string $studentCode, array $planResponse, int $studyPlanId): bool
+    {
+        return $this->locked($studentCode, fn () => $this->recalculateUnlocked(
+            $studentCode, $planResponse, $studyPlanId,
+        ));
+    }
+
+    public function initializeEnrollments(string $studentCode, array $planResponse, int $studyPlanId): void
+    {
+        $this->locked($studentCode, fn () => $this->initializeEnrollmentsUnlocked(
+            $studentCode, $planResponse, $studyPlanId,
+        ));
+    }
+
+    public function resetAll(string $studentCode): ?int
+    {
+        return $this->locked($studentCode, fn () => $this->resetAllUnlocked($studentCode));
+    }
+
+    public function resetSemester(
+        string $studentCode,
+        int $studyYear,
+        int $semester,
+        array $planResponse,
+        int $studyPlanId,
+    ): ?int {
+        return $this->locked($studentCode, fn () => $this->resetSemesterUnlocked(
+            $studentCode, $studyYear, $semester, $planResponse, $studyPlanId,
+        ));
+    }
+
+    /**
+     * @template T
+     *
+     * @param  Closure(): T  $callback
+     * @return T
+     */
+    private function locked(string $studentCode, Closure $callback): mixed
+    {
+        return Cache::lock(StudentDataPaths::lockName($studentCode), 120)->block(60, $callback);
+    }
+
+    private function generateUnlocked(
         string $studentCode,
         array $newAttempts,
         array $planResponse,
@@ -45,7 +105,7 @@ class StudentGradeJsonGenerator
         );
     }
 
-    public function recalculate(
+    private function recalculateUnlocked(
         string $studentCode,
         array $planResponse,
         int $studyPlanId,
@@ -69,7 +129,7 @@ class StudentGradeJsonGenerator
         return true;
     }
 
-    public function initializeEnrollments(
+    private function initializeEnrollmentsUnlocked(
         string $studentCode,
         array $planResponse,
         int $studyPlanId,
@@ -84,12 +144,12 @@ class StudentGradeJsonGenerator
 
         usort($enrollments, $this->recordSorter(...));
         $this->jsonFiles->write(
-            "data/enrollments/{$studentCode}.json",
+            StudentDataPaths::enrollments($studentCode),
             $enrollments,
         );
     }
 
-    public function resetAll(string $studentCode): ?int
+    private function resetAllUnlocked(string $studentCode): ?int
     {
         $attempts = $this->storedAttempts($studentCode);
 
@@ -104,7 +164,7 @@ class StudentGradeJsonGenerator
         return $resetCount;
     }
 
-    public function resetSemester(
+    private function resetSemesterUnlocked(
         string $studentCode,
         int $studyYear,
         int $semester,
@@ -179,7 +239,7 @@ class StudentGradeJsonGenerator
             ],
             $attempts,
         );
-        $this->jsonFiles->write("data/grade_attempts/{$studentCode}.json", [
+        $this->jsonFiles->write(StudentDataPaths::gradeAttempts($studentCode), [
             'source_import_id' => $sourceImportId,
             'grade_attempts' => $attempts,
         ]);
@@ -208,10 +268,10 @@ class StudentGradeJsonGenerator
             $semesterGraph,
         );
 
-        $this->jsonFiles->write("data/enrollments/{$studentCode}.json", $enrollments);
-        $this->jsonFiles->write("data/enrollments_not_pass/{$studentCode}.json", $notPass);
-        $this->jsonFiles->write("data/enrollments_pass/{$studentCode}.json", $passedAfterFailure);
-        $this->jsonFiles->write("data/enrollments_over/{$studentCode}.json", $overRecords);
+        $this->jsonFiles->write(StudentDataPaths::enrollments($studentCode), $enrollments);
+        $this->jsonFiles->write(StudentDataPaths::enrollmentsNotPass($studentCode), $notPass);
+        $this->jsonFiles->write(StudentDataPaths::enrollmentsPass($studentCode), $passedAfterFailure);
+        $this->jsonFiles->write(StudentDataPaths::enrollmentsOver($studentCode), $overRecords);
         $this->writeGraphs(
             $studentCode,
             $slots,
@@ -237,7 +297,7 @@ class StudentGradeJsonGenerator
 
     private function storedGradeAttemptsPayload(string $studentCode): ?array
     {
-        $decoded = $this->jsonFiles->read("data/grade_attempts/{$studentCode}.json");
+        $decoded = $this->jsonFiles->read(StudentDataPaths::gradeAttempts($studentCode));
 
         if ($decoded === null) {
             return null;
@@ -290,20 +350,11 @@ class StudentGradeJsonGenerator
 
     private function deleteGeneratedData(string $studentCode): void
     {
-        $disk = Storage::disk('local');
-        $disk->delete([
-            "data/grade_attempts/{$studentCode}.json",
-            "data/enrollments/{$studentCode}.json",
-            "data/enrollments_not_pass/{$studentCode}.json",
-            "data/enrollments_pass/{$studentCode}.json",
-            "data/enrollments_over/{$studentCode}.json",
-            "data/graph/by_credit/{$studentCode}.json",
-            "data/graph/by_semester/{$studentCode}.json",
-        ]);
+        $this->jsonFiles->delete(StudentDataPaths::fixedFiles($studentCode));
 
-        foreach ($disk->files('data/graph/by_group') as $path) {
-            if (preg_match('/\/'.preg_quote($studentCode, '/').'_\d+\.json$/', $path) === 1) {
-                $disk->delete($path);
+        foreach ($this->jsonFiles->files(StudentDataPaths::GRAPH_BY_GROUP_DIRECTORY) as $path) {
+            if (StudentDataPaths::isGraphByGroupOf($path, $studentCode)) {
+                $this->jsonFiles->delete($path);
             }
         }
     }
@@ -914,7 +965,7 @@ class StudentGradeJsonGenerator
     ): void {
         $assignedAggregates = array_column($assigned, 'aggregate');
 
-        $this->jsonFiles->write("data/graph/by_credit/{$studentCode}.json", [
+        $this->jsonFiles->write(StudentDataPaths::graphByCredit($studentCode), [
             [
                 'type' => 'credit_study',
                 'credits_study' => $this->number($creditsStudy),
@@ -930,14 +981,14 @@ class StudentGradeJsonGenerator
         ]);
 
         $this->jsonFiles->write(
-            "data/graph/by_semester/{$studentCode}.json",
+            StudentDataPaths::graphBySemester($studentCode),
             $semesterGraph,
         );
 
         $groupFiles = [];
 
         foreach ($this->mainCategories($slots, $assigned, $over) as $index => $category) {
-            $path = 'data/graph/by_group/'.$studentCode.'_'.($index + 1).'.json';
+            $path = StudentDataPaths::graphByGroup($studentCode, $index + 1);
             $groupFiles[] = $path;
             $this->jsonFiles->write(
                 $path,
@@ -945,10 +996,10 @@ class StudentGradeJsonGenerator
             );
         }
 
-        foreach (Storage::disk('local')->files('data/graph/by_group') as $path) {
-            if (preg_match('/\/'.preg_quote($studentCode, '/').'_\d+\.json$/', $path) === 1
+        foreach ($this->jsonFiles->files(StudentDataPaths::GRAPH_BY_GROUP_DIRECTORY) as $path) {
+            if (StudentDataPaths::isGraphByGroupOf($path, $studentCode)
                 && ! in_array($path, $groupFiles, true)) {
-                Storage::disk('local')->delete($path);
+                $this->jsonFiles->delete($path);
             }
         }
     }

@@ -3,7 +3,6 @@
 namespace App\Services\GradeCalculations;
 
 use App\Services\Storage\LocalJsonFileStore;
-use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
 class GradeCalculationJsonStore
@@ -21,7 +20,7 @@ class GradeCalculationJsonStore
             : $this->studentDirectory($studentCode);
         $calculations = [];
 
-        foreach (Storage::disk('local')->allFiles($directory) as $path) {
+        foreach ($this->jsonFiles->allFiles($directory) as $path) {
             if (! str_ends_with($path, '.json')) {
                 continue;
             }
@@ -48,12 +47,12 @@ class GradeCalculationJsonStore
     public function append(string $studentCode, array $attributes): array
     {
         $directory = $this->studentDirectory($studentCode);
-        $disk = Storage::disk('local');
+
         $createdAt = now();
         $id = (int) $createdAt->format('Uu');
         $path = $directory.'/'.$id.'.json';
 
-        while ($disk->exists($path)) {
+        while ($this->jsonFiles->exists($path)) {
             usleep(1);
             $createdAt = now();
             $id = (int) $createdAt->format('Uu');

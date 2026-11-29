@@ -5,6 +5,7 @@ namespace App\Services\Students;
 use App\Constants\StudySemester;
 use App\Models\Student;
 use App\Services\Storage\LocalJsonFileStore;
+use App\Services\Storage\StudentDataPaths;
 
 class StudentAcademicBaselineService
 {
@@ -23,7 +24,7 @@ class StudentAcademicBaselineService
 
         if ($historyRows === null && $studentCode !== '') {
             $historyRows = $this->jsonFiles->read(
-                "data/graph/by_semester/{$studentCode}.json"
+                StudentDataPaths::graphBySemester($studentCode)
             );
         }
 

@@ -5,6 +5,7 @@ namespace App\Services\Students;
 use App\Constants\StudySemester;
 use App\Models\Student;
 use App\Services\Storage\LocalJsonFileStore;
+use App\Services\Storage\StudentDataPaths;
 use App\Services\StudyPlans\StudentStudyPlanStore;
 use App\Services\StudyPlans\StudyPlanPayload;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -25,14 +26,14 @@ class StudentAcademicOverviewService
         $studentCode = trim((string) $student->student_code);
         $missingSections = [];
         $historyRows = $this->readOptionalJson(
-            "data/graph/by_semester/{$studentCode}.json",
+            StudentDataPaths::graphBySemester($studentCode),
             'academic_history',
             $missingSections,
         );
         $history = $this->academicHistory($historyRows);
         $baseline = $this->academicBaseline->resolve($student, $historyRows);
         $pendingRows = $this->readOptionalJson(
-            "data/enrollments_not_pass/{$studentCode}.json",
+            StudentDataPaths::enrollmentsNotPass($studentCode),
             'pending_courses',
             $missingSections,
         );
@@ -75,7 +76,7 @@ class StudentAcademicOverviewService
         $studentCode = trim((string) $student->student_code);
         $missingSections = [];
         $attemptPayload = $this->readOptionalJson(
-            "data/grade_attempts/{$studentCode}.json",
+            StudentDataPaths::gradeAttempts($studentCode),
             'grade_attempts',
             $missingSections,
         );
@@ -93,12 +94,12 @@ class StudentAcademicOverviewService
             $missingSections,
         );
         $pendingRows = $this->readOptionalJson(
-            "data/enrollments_not_pass/{$studentCode}.json",
+            StudentDataPaths::enrollmentsNotPass($studentCode),
             'pending_courses',
             $missingSections,
         );
         $historyRows = $this->readOptionalJson(
-            "data/graph/by_semester/{$studentCode}.json",
+            StudentDataPaths::graphBySemester($studentCode),
             'academic_history',
             $missingSections,
         );
@@ -276,7 +277,7 @@ class StudentAcademicOverviewService
     ): array {
         $studentCode = trim((string) $student->student_code);
         $attemptPayload = $this->readOptionalJson(
-            "data/grade_attempts/{$studentCode}.json",
+            StudentDataPaths::gradeAttempts($studentCode),
             'grade_attempts',
             $missingSections,
         );

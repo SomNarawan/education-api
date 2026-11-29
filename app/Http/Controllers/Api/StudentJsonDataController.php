@@ -8,9 +8,9 @@ use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Models\Student;
 use App\Services\Storage\LocalJsonFileStore;
+use App\Services\Storage\StudentDataPaths;
 use App\Services\Students\StudentAcademicOverviewService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Storage;
 use JsonException;
 
 class StudentJsonDataController extends Controller
@@ -80,7 +80,7 @@ class StudentJsonDataController extends Controller
     {
         $this->access->authorizeViewByCode($studentCode);
 
-        $path = "data/enrollments/{$studentCode}.json";
+        $path = StudentDataPaths::enrollments($studentCode);
 
         try {
             $enrollment = $this->jsonFiles->read($path);
@@ -111,9 +111,9 @@ class StudentJsonDataController extends Controller
         return $this->loadBundle(
             $studentCode,
             [
-                'enrollment_not_pass' => "data/enrollments_not_pass/{$studentCode}.json",
-                'enrollment_pass' => "data/enrollments_pass/{$studentCode}.json",
-                'enrollment_over' => "data/enrollments_over/{$studentCode}.json",
+                'enrollment_not_pass' => StudentDataPaths::enrollmentsNotPass($studentCode),
+                'enrollment_pass' => StudentDataPaths::enrollmentsPass($studentCode),
+                'enrollment_over' => StudentDataPaths::enrollmentsOver($studentCode),
             ],
             __('errors.student.enrollment_status_not_found'),
             __('success.student.enrollment_statuses_loaded'),
@@ -128,11 +128,8 @@ class StudentJsonDataController extends Controller
         $this->access->authorizeViewByCode($studentCode);
 
         $groupFiles = array_values(array_filter(
-            Storage::disk('local')->files('data/graph/by_group'),
-            fn (string $path) => preg_match(
-                '/\/'.preg_quote($studentCode, '/').'_(\d+)\.json$/',
-                $path,
-            ) === 1,
+            $this->jsonFiles->files(StudentDataPaths::GRAPH_BY_GROUP_DIRECTORY),
+            fn (string $path) => StudentDataPaths::isGraphByGroupOf($path, $studentCode),
         ));
         usort($groupFiles, 'strnatcasecmp');
         $groupSections = [];
@@ -144,9 +141,9 @@ class StudentJsonDataController extends Controller
         return $this->loadBundle(
             $studentCode,
             [
-                'by_credit' => "data/graph/by_credit/{$studentCode}.json",
+                'by_credit' => StudentDataPaths::graphByCredit($studentCode),
                 'by_group' => $groupSections,
-                'by_semester' => "data/graph/by_semester/{$studentCode}.json",
+                'by_semester' => StudentDataPaths::graphBySemester($studentCode),
             ],
             __('errors.student.graph_not_found'),
             __('success.student.graph_loaded'),

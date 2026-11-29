@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Services\Storage\LocalJsonFileStore;
-use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
 class AcademicCalendarJsonStore
@@ -21,7 +20,7 @@ class AcademicCalendarJsonStore
     {
         $years = [];
 
-        foreach (Storage::disk('local')->files(self::DIRECTORY) as $path) {
+        foreach ($this->jsonFiles->files(self::DIRECTORY) as $path) {
             if (preg_match('#^'.preg_quote(self::DIRECTORY, '#').'/([0-9]{4})\.json$#', $path, $matches) !== 1) {
                 continue;
             }
