@@ -100,6 +100,81 @@ class StudentImportAdvisorTest extends TestCase
         $this->assertSame('อาจารย์ที่ปรึกษา', $xlsx->rows(0)[1][10]);
     }
 
+    /**
+     * Pins the result workbook and import record for a file mixing new,
+     * updated, invalid and blank rows. Recorded before the service was split;
+     * rerun with UPDATE_STUDENT_IMPORT_SNAPSHOT=1 to record again on purpose.
+     */
+    public function test_mixed_file_result_matches_the_recorded_snapshot(): void
+    {
+        $this->travelTo('2026-11-29 12:00:00');
+        DB::table('students')->insert(['id' => 7, 'student_code' => '6600000002', 'created_at' => now(), 'updated_at' => now()]);
+        $saved = [];
+        $saveStudent = $this->mock(SaveStudent::class);
+        $saveStudent->shouldReceive('createFromImport')
+            ->andReturnUsing(function (array $attributes) use (&$saved): Student {
+                $saved[] = ['create', $attributes];
+
+                return new Student;
+            });
+        $saveStudent->shouldReceive('updateFromImport')
+            ->andReturnUsing(function (Student $student, array $attributes, string $by) use (&$saved): Student {
+                $saved[] = ['update', $student->id, $attributes, $by];
+
+                return $student;
+            });
+        $this->mock(StudentStudyPlanService::class)->shouldReceive('fetch')->with(99)->andReturn([]);
+        $service = $this->service();
+        $row = fn (array $overrides) => array_replace([
+            '6600000001', '', 'นาย', 'สมชาย', 'ใจดี', 'Somchai', 'Jaidee', '0812345678',
+            'somchai@ku.th', '2566', '', 'TCAS', '', 'Mr.', 'สมศักดิ์', 'ใจดี', '', '0899999999', 'กำลังศึกษา',
+        ], $overrides);
+        $source = $this->sourceWorkbookRows($service, [
+            $row([]),
+            $row([0 => '6600000002', 2 => 'mr.', 3 => '  สมหญิง  ', 9 => '2023']),
+            array_fill(0, 19, ''),
+            $row([0 => '66000X', 2 => 'ด.ช.', 3 => '', 7 => '12345', 8 => 'not-an-email', 10 => 'ไม่มีชื่อ']),
+            $row([0 => '6600000003', 9 => '', 11 => 'Quota', 18 => '']),
+        ]);
+
+        $result = $service->import($source, 10, 123, ' CUR-123 ', 99, 'แผนปกติ', true, 'tester');
+
+        $workbook = SimpleXLSX::parse($result['absolute_path']);
+        $actual = json_encode([
+            'import' => collect($result['import']->toArray())->except(['id'])->all(),
+            'download_name' => $result['download_name'],
+            'success_sheet' => $workbook->rows(0),
+            'fail_sheet' => $workbook->rows(1),
+            'saved' => $saved,
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)."\n";
+        $snapshotPath = __DIR__.'/../../../Fixtures/student_import/mixed_file_snapshot.json';
+
+        if (getenv('UPDATE_STUDENT_IMPORT_SNAPSHOT') === '1' || ! is_file($snapshotPath)) {
+            @mkdir(dirname($snapshotPath), 0777, true);
+            file_put_contents($snapshotPath, $actual);
+            $this->markTestIncomplete('Snapshot recorded; run the test again to compare.');
+        }
+
+        $this->assertSame(file_get_contents($snapshotPath), $actual);
+    }
+
+    private function sourceWorkbookRows(StudentImportService $service, array $dataRows): UploadedFile
+    {
+        $template = SimpleXLSX::parse($service->createTemplate(123));
+        $headers = array_slice($template->rows(0), 0, 2);
+        $path = Storage::disk('local')->path('student-import-mixed.xlsx');
+        $workbook = SimpleXLSXGen::fromArray([
+            ...$headers,
+            ...array_map(
+                fn (array $row) => array_map(fn (mixed $value): string => SimpleXLSXGen::raw((string) $value), $row),
+                $dataRows,
+            ),
+        ], 'Sheet1');
+        $this->assertTrue($workbook->saveAs($path));
+
+        return new UploadedFile($path, 'student-import-mixed.xlsx', null, null, true);
+    }
+
     private function service(): StudentImportService
     {
         $listOfValues = $this->mock(ListOfValueService::class);
