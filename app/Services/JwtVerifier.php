@@ -28,13 +28,13 @@ class JwtVerifier
 
         $algorithm = (string) config('jwt.algorithm', 'HS256');
 
-        if (($header['alg'] ?? null) !== $algorithm || !isset(self::ALGORITHMS[$algorithm])) {
+        if (($header['alg'] ?? null) !== $algorithm || ! isset(self::ALGORITHMS[$algorithm])) {
             throw new InvalidArgumentException('Invalid token algorithm');
         }
 
         $secret = config('jwt.secret');
 
-        if (!is_string($secret) || $secret === '') {
+        if (! is_string($secret) || $secret === '') {
             throw new LogicException('JWT_SECRET is not configured');
         }
 
@@ -45,7 +45,7 @@ class JwtVerifier
             true
         );
 
-        if (!hash_equals($expectedSignature, $signature)) {
+        if (! hash_equals($expectedSignature, $signature)) {
             throw new InvalidArgumentException('Invalid token signature');
         }
 
@@ -59,7 +59,7 @@ class JwtVerifier
         $now = time();
         $leeway = max(0, (int) config('jwt.leeway', 0));
 
-        if (config('jwt.require_expiration', true) && !isset($claims['exp'])) {
+        if (config('jwt.require_expiration', true) && ! isset($claims['exp'])) {
             throw new InvalidArgumentException('Token expiration is required');
         }
 
@@ -91,7 +91,7 @@ class JwtVerifier
             $tokenAudience = $claims['aud'] ?? [];
             $tokenAudience = is_array($tokenAudience) ? $tokenAudience : [$tokenAudience];
 
-            if (!in_array($audience, $tokenAudience, true)) {
+            if (! in_array($audience, $tokenAudience, true)) {
                 throw new InvalidArgumentException('Invalid token audience');
             }
         }
@@ -99,7 +99,7 @@ class JwtVerifier
 
     private function numericDate(mixed $value, string $claim): int
     {
-        if (!is_int($value) && !(is_string($value) && ctype_digit($value))) {
+        if (! is_int($value) && ! (is_string($value) && ctype_digit($value))) {
             throw new InvalidArgumentException("Invalid {$claim} claim");
         }
 
@@ -111,7 +111,7 @@ class JwtVerifier
         $decoded = $this->base64UrlDecode($encoded);
         $value = json_decode($decoded, true);
 
-        if (!is_array($value) || json_last_error() !== JSON_ERROR_NONE) {
+        if (! is_array($value) || json_last_error() !== JSON_ERROR_NONE) {
             throw new InvalidArgumentException('Invalid token payload');
         }
 
@@ -120,7 +120,7 @@ class JwtVerifier
 
     private function base64UrlDecode(string $value): string
     {
-        if (!preg_match('/^[A-Za-z0-9_-]+$/', $value)) {
+        if (! preg_match('/^[A-Za-z0-9_-]+$/', $value)) {
             throw new InvalidArgumentException('Invalid token encoding');
         }
 

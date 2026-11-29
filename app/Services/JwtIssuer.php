@@ -16,13 +16,13 @@ class JwtIssuer
     {
         $algorithm = (string) config('jwt.algorithm', 'HS256');
 
-        if (!isset(self::ALGORITHMS[$algorithm])) {
+        if (! isset(self::ALGORITHMS[$algorithm])) {
             throw new LogicException("Unsupported JWT algorithm: {$algorithm}");
         }
 
         $secret = config('jwt.secret');
 
-        if (!is_string($secret) || $secret === '') {
+        if (! is_string($secret) || $secret === '') {
             throw new LogicException('JWT_SECRET is not configured');
         }
 
