@@ -52,11 +52,8 @@ class AuthenticateJwt
             // Roles as last confirmed by get-role rather than as issued at login,
             // so every consumer of jwt_claims (MeController included) sees a role
             // withdrawn in ENG Main within PORTAL_RECHECK_SECONDS.
+            // current_role is then resolved against these roles below.
             $claims['role'] = $session->roles;
-
-            if (! in_array($claims['current_role'] ?? null, $session->roles, true)) {
-                $claims['current_role'] = $session->roles[0] ?? null;
-            }
 
             $request->attributes->set('auth_session', $session);
         } elseif (! config('mock_login.enabled')) {
@@ -70,9 +67,34 @@ class AuthenticateJwt
             }
         }
 
+        $claims['current_role'] = $this->currentRole($request, $claims);
+
         $request->attributes->set('jwt_claims', $claims);
 
         return $next($request);
+    }
+
+    /**
+     * The role the user is acting as. The web app switches roles without a new
+     * token and names the chosen one in X-Current-Role; it counts only when the
+     * user holds that role, otherwise the token's current_role stands.
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    private function currentRole(Request $request, array $claims): ?string
+    {
+        $roles = $claims['role'] ?? [];
+        $roles = is_array($roles) ? $roles : [$roles];
+
+        foreach ([$request->header('X-Current-Role'), $claims['current_role'] ?? null] as $candidate) {
+            if (is_string($candidate) && in_array($candidate, $roles, true)) {
+                return $candidate;
+            }
+        }
+
+        $first = $roles[0] ?? null;
+
+        return is_string($first) ? $first : null;
     }
 
     private function isStudentRoute(Request $request): bool

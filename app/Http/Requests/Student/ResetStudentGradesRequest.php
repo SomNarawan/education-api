@@ -2,22 +2,18 @@
 
 namespace App\Http\Requests\Student;
 
-use App\Constants\HttpStatus;
 use App\Constants\StudySemester;
-use App\Helpers\ApiResponse;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
 
 class ResetStudentGradesRequest extends FormRequest
 {
+    /**
+     * Admin-only: enforced by the `role:admin` middleware on the route.
+     */
     public function authorize(): bool
     {
-        $claims = $this->attributes->get('jwt_claims', []);
-        $roles = $claims['role'] ?? [];
-        $roles = is_array($roles) ? $roles : [$roles];
-
-        return in_array('admin', $roles, true);
+        return true;
     }
 
     public function rules(): array
@@ -37,15 +33,5 @@ class ResetStudentGradesRequest extends FormRequest
                 Rule::in(StudySemester::values()),
             ],
         ];
-    }
-
-    protected function failedAuthorization(): void
-    {
-        throw new HttpResponseException(
-            ApiResponse::error(
-                __('errors.auth.admin_reset_only'),
-                HttpStatus::FORBIDDEN['code'],
-            ),
-        );
     }
 }
