@@ -65,17 +65,17 @@ use OpenApi\Spec as OA;
     )),
     errors: [401, 403, 422, 500],
 )]
-#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{id}', operationId: 'getStudent', summary: 'Get student details', tags: ['Students'], errors: [401, 404])]
+#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{id}', operationId: 'getStudent', summary: 'Get student details', tags: ['Students'], errors: [401, 403, 404])]
 #[ApiOperation(method: null, methods: [OA\HttpMethod::Put, OA\HttpMethod::Patch], path: '/api/students/{id}', operationId: 'updateStudent{method}', summary: 'Update a student', tags: ['Students'], requestSchema: 'StudentUpdateRequest', errors: [401, 403, 404, 422])]
 #[ApiOperation(method: OA\HttpMethod::Delete, path: '/api/students/{id}', operationId: 'deleteStudent', summary: 'Delete a student', tags: ['Students'], errors: [401, 403, 404])]
-#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{id}/academic-overview', operationId: 'getStudentAcademicOverview', summary: 'Get the student academic overview JSON', tags: ['Student Academic Data'], errors: [401, 404])]
-#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{id}/unattempted-courses', operationId: 'getStudentUnattemptedCourses', summary: 'Get curriculum courses not yet attempted', tags: ['Student Academic Data'], errors: [401, 404])]
-#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{studentCode}/enrollments', operationId: 'getStudentEnrollments', summary: 'Get enrollment data by student code', tags: ['Student Academic Data'], errors: [401, 404])]
-#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{studentCode}/enrollment-statuses', operationId: 'getStudentEnrollmentStatuses', summary: 'Get passed, failed, and excess enrollment data', tags: ['Student Academic Data'], errors: [401, 404])]
-#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{studentCode}/performance-summary', operationId: 'getStudentPerformanceSummary', summary: 'Get student performance charts and summaries', tags: ['Student Academic Data'], errors: [401, 404])]
+#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{id}/academic-overview', operationId: 'getStudentAcademicOverview', summary: 'Get the student academic overview JSON', tags: ['Student Academic Data'], errors: [401, 403, 404])]
+#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{id}/unattempted-courses', operationId: 'getStudentUnattemptedCourses', summary: 'Get curriculum courses not yet attempted', tags: ['Student Academic Data'], errors: [401, 403, 404])]
+#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{studentCode}/enrollments', operationId: 'getStudentEnrollments', summary: 'Get enrollment data by student code', tags: ['Student Academic Data'], errors: [401, 403, 404])]
+#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{studentCode}/enrollment-statuses', operationId: 'getStudentEnrollmentStatuses', summary: 'Get passed, failed, and excess enrollment data', tags: ['Student Academic Data'], errors: [401, 403, 404])]
+#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{studentCode}/performance-summary', operationId: 'getStudentPerformanceSummary', summary: 'Get student performance charts and summaries', tags: ['Student Academic Data'], errors: [401, 403, 404])]
 #[ApiOperation(method: OA\HttpMethod::Delete, path: '/api/students/{studentCode}/grades', operationId: 'resetStudentGrades', summary: 'Reset all or one semester of student grades', tags: ['Student Academic Data'], requestSchema: 'ResetStudentGradesRequest', errors: [401, 403, 404, 422])]
 
-#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/notes', operationId: 'listStudentNotes', summary: 'List notes for a student', tags: ['Student Notes'], parameters: [new OA\Parameter\Query(name: 'student_id', required: true, schema: new OA\Schema(type: OA\Type::Integer, minimum: 1))], errors: [401, 422])]
-#[ApiOperation(method: OA\HttpMethod::Post, path: '/api/notes', operationId: 'createStudentNote', summary: 'Create a student note', tags: ['Student Notes'], requestSchema: 'NoteWriteRequest', success: 201, errors: [401, 422])]
+#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/notes', operationId: 'listStudentNotes', summary: 'List notes for a student', tags: ['Student Notes'], parameters: [new OA\Parameter\Query(name: 'student_id', required: true, schema: new OA\Schema(type: OA\Type::Integer, minimum: 1))], errors: [401, 403, 422])]
+#[ApiOperation(method: OA\HttpMethod::Post, path: '/api/notes', operationId: 'createStudentNote', summary: 'Create a student note', tags: ['Student Notes'], requestSchema: 'NoteWriteRequest', success: 201, errors: [401, 403, 422])]
 #[ApiOperation(method: OA\HttpMethod::Delete, path: '/api/notes/{id}', operationId: 'deleteStudentNote', summary: 'Delete a student note', tags: ['Student Notes'], errors: [401, 403, 404])]
 final class StudentPaths {}

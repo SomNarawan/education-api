@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Auth\AuthContext;
+use App\Auth\StudentAccess;
 use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
@@ -10,16 +12,28 @@ use App\Http\Requests\Note\StoreNoteRequest;
 use App\Http\Responses\NoteListResponse;
 use App\Models\Note;
 use App\Models\NoteType;
+use App\Models\Student;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class NoteController extends Controller
 {
+    public function __construct(private readonly StudentAccess $access) {}
+
+    private function authorizeStudent(int $studentId): void
+    {
+        $this->access->authorizeView(
+            Student::query()->findOrFail($studentId)
+        );
+    }
+
     /**
      * API: GET /api/notes?student_id={id}
      */
     public function index(ListNotesRequest $request): JsonResponse
     {
+        $this->authorizeStudent((int) $request->validated('student_id'));
+
         $notes = Note::withTrashed()
             ->with('noteType')
             ->where('student_id', $request->validated('student_id'))
@@ -38,6 +52,8 @@ class NoteController extends Controller
     public function store(StoreNoteRequest $request): JsonResponse
     {
         $validated = $request->validated();
+        $this->authorizeStudent((int) $validated['student_id']);
+
         $isOther = NoteType::query()
             ->whereKey($validated['note_type_id'])
             ->where('note', 'อื่นๆ')
@@ -84,6 +100,10 @@ class NoteController extends Controller
                 __('errors.common.actor_missing'),
                 HttpStatus::UNPROCESSABLE_ENTITY['code']
             );
+        }
+
+        if (! AuthContext::fromRequest($request)->isAdmin() && $note->created_by !== $deletedBy) {
+            return ApiResponse::error(__('errors.note.delete_forbidden'), HttpStatus::FORBIDDEN['code']);
         }
 
         $note->forceFill(['deleted_by' => $deletedBy])->save();

@@ -3,14 +3,19 @@
 namespace App\Services\Students;
 
 use App\Models\Student;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 class StudentQueryService
 {
-    public function list(array $filters): Collection
+    /**
+     * @param  (Closure(Builder): mixed)|null  $scope  limits the rows first, e.g. to what the caller may see
+     */
+    public function list(array $filters, ?Closure $scope = null): Collection
     {
         $students = $this->listQuery()
+            ->when($scope !== null, fn (Builder $query) => $scope($query))
             ->when(
                 isset($filters['teacher_id']),
                 fn (Builder $query) => $query

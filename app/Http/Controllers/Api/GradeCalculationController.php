@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Auth\AuthContext;
+use App\Auth\StudentAccess;
 use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
@@ -16,11 +17,19 @@ use Illuminate\Http\Request;
 
 class GradeCalculationController extends Controller
 {
+    public function __construct(private readonly StudentAccess $access) {}
+
     public function index(
         ListGradeCalculationsRequest $request,
         GradeCalculationService $service
     ): JsonResponse {
         $this->authorizeAction($request);
+
+        // Only an admin may list every student's history at once.
+        if (! AuthContext::fromRequest($request)->isAdmin()) {
+            $this->requireStudentSelection($request);
+        }
+
         $studentCode = $this->selectedStudentCode($request);
 
         // A selected but unknown student must return an empty list, not all history.
@@ -130,9 +139,15 @@ class GradeCalculationController extends Controller
             return null;
         }
 
-        return Student::query()
-            ->whereKey($request->integer('student_id'))
-            ->value('student_code');
+        $student = Student::query()->find($request->integer('student_id'));
+
+        if ($student === null) {
+            return null;
+        }
+
+        $this->access->authorizeView($student);
+
+        return $student->student_code;
     }
 
     private function studentCode(Request $request): ?string

@@ -36,6 +36,7 @@ return [
 
     'student' => [
         'not_found' => 'ไม่พบข้อมูลนิสิต',
+        'forbidden' => 'ไม่มีสิทธิ์เข้าถึงข้อมูลของนิสิตคนนี้',
         'invalid_data' => 'ข้อมูลนิสิตไม่ถูกต้อง',
         'academic_overview_invalid' => 'ข้อมูลภาพรวมการศึกษาไม่ถูกต้อง',
         'unattempted_courses_invalid' => 'ข้อมูลรายวิชาที่ยังไม่ได้ลงทะเบียนไม่ถูกต้อง',
@@ -63,6 +64,7 @@ return [
 
     'note' => [
         'not_found' => 'ไม่พบข้อมูลบันทึก',
+        'delete_forbidden' => 'ลบได้เฉพาะบันทึกที่ตนเองสร้าง',
     ],
 
     'high_school' => [

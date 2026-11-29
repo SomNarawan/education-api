@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Auth\StudentAccess;
 use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
@@ -17,6 +18,7 @@ class StudentJsonDataController extends Controller
     public function __construct(
         private readonly StudentAcademicOverviewService $academicOverview,
         private readonly LocalJsonFileStore $jsonFiles,
+        private readonly StudentAccess $access,
     ) {}
 
     /**
@@ -29,6 +31,8 @@ class StudentJsonDataController extends Controller
         if ($student === null) {
             return ApiResponse::error(__('errors.student.not_found'), HttpStatus::NOT_FOUND['code']);
         }
+
+        $this->access->authorizeView($student);
 
         try {
             $data = $this->academicOverview->get($student);
@@ -54,6 +58,8 @@ class StudentJsonDataController extends Controller
             return ApiResponse::error(__('errors.student.not_found'), HttpStatus::NOT_FOUND['code']);
         }
 
+        $this->access->authorizeView($student);
+
         try {
             $data = $this->academicOverview->unattemptedCourses($student);
         } catch (JsonException $exception) {
@@ -72,6 +78,8 @@ class StudentJsonDataController extends Controller
      */
     public function enrollments(string $studentCode): JsonResponse
     {
+        $this->access->authorizeViewByCode($studentCode);
+
         $path = "data/enrollments/{$studentCode}.json";
 
         try {
@@ -98,6 +106,8 @@ class StudentJsonDataController extends Controller
      */
     public function enrollmentStatuses(string $studentCode): JsonResponse
     {
+        $this->access->authorizeViewByCode($studentCode);
+
         return $this->loadBundle(
             $studentCode,
             [
@@ -115,6 +125,8 @@ class StudentJsonDataController extends Controller
      */
     public function performanceSummary(string $studentCode): JsonResponse
     {
+        $this->access->authorizeViewByCode($studentCode);
+
         $groupFiles = array_values(array_filter(
             Storage::disk('local')->files('data/graph/by_group'),
             fn (string $path) => preg_match(

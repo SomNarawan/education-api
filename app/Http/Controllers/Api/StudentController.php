@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Actions\Students\SaveStudent;
 use App\Actions\Students\UpdateStudentAdvisor;
+use App\Auth\StudentAccess;
 use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
@@ -17,6 +18,7 @@ use App\Http\Responses\StudentWithoutAdvisorResponse;
 use App\Models\Student;
 use App\Rules\ValidStudyPlan;
 use App\Services\Students\StudentQueryService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -26,14 +28,21 @@ class StudentController extends Controller
         private readonly StudentQueryService $studentQuery,
         private readonly SaveStudent $saveStudent,
         private readonly UpdateStudentAdvisor $updateStudentAdvisor,
+        private readonly StudentAccess $access,
     ) {}
 
     /**
      * API: GET /api/students
+     *
+     * Only the students the caller may see: a teacher asking for another
+     * faculty gets an empty list, a student gets at most themselves.
      */
     public function index(ListStudentsRequest $request): JsonResponse
     {
-        $students = $this->studentQuery->list($request->validated());
+        $students = $this->studentQuery->list(
+            $request->validated(),
+            fn (Builder $query) => $this->access->scopeVisible($query),
+        );
 
         return ApiResponse::success(
             StudentListResponse::collection($students)->resolve(),
@@ -103,6 +112,8 @@ class StudentController extends Controller
             return ApiResponse::error(__('errors.student.not_found'), HttpStatus::NOT_FOUND['code']);
         }
 
+        $this->access->authorizeView($student);
+
         return ApiResponse::success(
             (new StudentDetailResponse($student))->resolve(),
             __('success.student.loaded')
@@ -134,6 +145,8 @@ class StudentController extends Controller
         if ($student === null) {
             return ApiResponse::error(__('errors.student.not_found'), HttpStatus::NOT_FOUND['code']);
         }
+
+        $this->access->authorizeUpdate($student);
 
         $attributes = $request->validated();
         $updatesGuardianPhone = array_key_exists('guardian_phone', $attributes);

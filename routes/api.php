@@ -137,9 +137,12 @@ Route::prefix('students')->group(function (): void {
     });
 });
 
-Route::get('/notes', [NoteController::class, 'index']);
-Route::post('/notes', [NoteController::class, 'store']);
-Route::delete('/notes/{id}', [NoteController::class, 'destroy'])->whereNumber('id');
+// Notes are staff-only; the web app has no notes page for students.
+Route::middleware('role:admin,teacher')->group(function (): void {
+    Route::get('/notes', [NoteController::class, 'index']);
+    Route::post('/notes', [NoteController::class, 'store']);
+    Route::delete('/notes/{id}', [NoteController::class, 'destroy'])->whereNumber('id');
+});
 
 Route::get('/system-departments', [SystemDepartmentController::class, 'index']);
 Route::get('/system-faculties', [SystemFacultyController::class, 'index']);

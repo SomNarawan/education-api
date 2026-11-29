@@ -53,8 +53,8 @@ use OpenApi\Spec as OA;
     new OA\Parameter\Query(name: 'student_id', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
     new OA\Parameter\Query(name: 'page', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1, default: 1)),
     new OA\Parameter\Query(name: 'per_page', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1, maximum: 100)),
-], errors: [401, 422])]
-#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/grade-calculations/latest', operationId: 'getLatestGradeCalculation', summary: 'Get the latest grade calculation', tags: ['Grade Calculations'], parameters: [new OA\Parameter\Query(name: 'student_id', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1))], errors: [401, 404, 422])]
+], errors: [401, 403, 422])]
+#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/grade-calculations/latest', operationId: 'getLatestGradeCalculation', summary: 'Get the latest grade calculation', tags: ['Grade Calculations'], parameters: [new OA\Parameter\Query(name: 'student_id', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1))], errors: [401, 403, 404, 422])]
 #[ApiOperation(method: OA\HttpMethod::Post, path: '/api/grade-calculations', operationId: 'createGradeCalculation', summary: 'Calculate and save grades', tags: ['Grade Calculations'], requestSchema: 'GradeCalculationRequest', success: 201, errors: [401, 422])]
 
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/syncs', operationId: 'listSyncs', summary: 'List synchronization history', tags: ['Synchronization'], parameters: [
