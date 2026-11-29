@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Auth\AuthContext;
 use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Services\JwtVerifier;
@@ -70,6 +71,7 @@ class AuthenticateJwt
         $claims['current_role'] = $this->currentRole($request, $claims);
 
         $request->attributes->set('jwt_claims', $claims);
+        $request->attributes->set(AuthContext::class, AuthContext::fromClaims($claims));
 
         return $next($request);
     }

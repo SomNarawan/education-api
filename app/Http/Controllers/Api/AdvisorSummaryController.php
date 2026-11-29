@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Auth\AuthContext;
 use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
@@ -26,17 +27,16 @@ class AdvisorSummaryController extends Controller
             'teacher_id' => ['sometimes', 'nullable', 'string', 'max:50'],
         ]);
 
-        $claims = $request->attributes->get('jwt_claims', []);
-        $currentRole = $claims['current_role'] ?? null;
+        $auth = AuthContext::fromRequest($request);
         $advisors = null;
 
-        if ($currentRole === 'admin') {
+        if ($auth->isAdmin()) {
             $advisors = $this->summary->advisors();
             $teacherId = $validated['teacher_id'] ?? ($advisors[0]['teacher_id'] ?? null);
-        } elseif ($currentRole === 'teacher') {
-            $teacherId = $claims['nontri_id'] ?? null;
+        } elseif ($auth->isTeacher()) {
+            $teacherId = $auth->nontriId;
 
-            if (! is_string($teacherId) || $teacherId === '') {
+            if ($teacherId === null) {
                 return ApiResponse::error(
                     __('errors.auth.nontri_id_missing'),
                     HttpStatus::FORBIDDEN['code']

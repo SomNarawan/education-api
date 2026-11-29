@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Auth\AuthContext;
 use App\Constants\Status;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
@@ -37,7 +38,6 @@ class GradeImportController extends Controller
         }
 
         $file = $request->file('file');
-        $claims = $request->attributes->get('jwt_claims', []);
         $import = DataImport::query()->create([
             'import_type_id' => $importType->id,
             'curriculum_id' => (int) $validated['curriculum_id'],
@@ -46,7 +46,7 @@ class GradeImportController extends Controller
             'curriculum_plan_name_th' => null,
             'file_name' => $file->getClientOriginalName(),
             'status' => Status::PROCESSING,
-            'imported_by' => $this->importedBy($claims),
+            'imported_by' => AuthContext::fromRequest($request)->actorOr('unknown'),
             'started_at' => now(),
         ]);
 
@@ -91,16 +91,5 @@ class GradeImportController extends Controller
             self::TEMPLATE_FILE_NAME,
             ['Content-Type' => self::XLSX_CONTENT_TYPE],
         );
-    }
-
-    private function importedBy(array $claims): string
-    {
-        foreach (['nontri_id', 'name', 'given_name'] as $claim) {
-            if (isset($claims[$claim]) && is_scalar($claims[$claim]) && trim((string) $claims[$claim]) !== '') {
-                return mb_substr(trim((string) $claims[$claim]), 0, 150);
-            }
-        }
-
-        return 'unknown';
     }
 }

@@ -79,7 +79,7 @@ class StudentImportAdvisorTest extends TestCase
             99,
             'แผนปกติ',
             false,
-            ['nontri_id' => 'tester'],
+            'tester',
         );
 
         $this->assertSame(1, $result['import']->success_count);

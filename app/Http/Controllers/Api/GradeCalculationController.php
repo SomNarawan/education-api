@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Auth\AuthContext;
 use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
@@ -95,7 +96,11 @@ class GradeCalculationController extends Controller
 
     private function authorizeAction(Request $request): void
     {
-        if ($this->currentRole($request) === null) {
+        if (! AuthContext::fromRequest($request)->actsAs([
+            AuthContext::ROLE_ADMIN,
+            AuthContext::ROLE_TEACHER,
+            AuthContext::ROLE_STUDENT,
+        ])) {
             throw new HttpResponseException(ApiResponse::error(
                 __('errors.grade_calculation.role_forbidden'),
                 HttpStatus::FORBIDDEN['code']
@@ -132,35 +137,6 @@ class GradeCalculationController extends Controller
 
     private function studentCode(Request $request): ?string
     {
-        $claims = $request->attributes->get('jwt_claims', []);
-        $studentCode = $claims['nontri_id'] ?? null;
-
-        if (
-            $this->currentRole($request) !== 'student'
-            || ! is_scalar($studentCode)
-            || trim((string) $studentCode) === ''
-        ) {
-            return null;
-        }
-
-        return trim((string) $studentCode);
-    }
-
-    private function currentRole(Request $request): ?string
-    {
-        $claims = $request->attributes->get('jwt_claims', []);
-        $roles = $claims['role'] ?? [];
-        $roles = is_array($roles) ? $roles : [$roles];
-        $currentRole = $claims['current_role'] ?? ($roles[0] ?? null);
-
-        if (
-            ! is_string($currentRole)
-            || ! in_array($currentRole, ['admin', 'teacher', 'student'], true)
-            || ! in_array($currentRole, $roles, true)
-        ) {
-            return null;
-        }
-
-        return $currentRole;
+        return AuthContext::fromRequest($request)->studentCode();
     }
 }

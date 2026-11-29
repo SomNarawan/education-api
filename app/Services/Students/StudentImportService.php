@@ -242,7 +242,7 @@ class StudentImportService
         int $studyPlanId,
         string $studyPlanNameTh,
         bool $isInternational,
-        array $claims,
+        string $importedBy,
     ): array {
         $importType = ImportType::query()
             ->where('type', 'student')
@@ -257,7 +257,6 @@ class StudentImportService
 
         $curriculumCode = mb_substr(trim($curriculumCode), 0, 255);
         $studyPlanNameTh = mb_substr(trim($studyPlanNameTh), 0, 255);
-        $importedBy = $this->importedBy($claims);
 
         $import = DataImport::query()->create([
             'import_type_id' => $importType->id,
@@ -842,17 +841,6 @@ class StudentImportService
     private function headerCell(string $value, string $backgroundColor): string
     {
         return "<style bgcolor=\"{$backgroundColor}\" color=\"#000000\" border=\"#000000\"><b><center>{$value}</center></b></style>";
-    }
-
-    private function importedBy(array $claims): string
-    {
-        foreach (['nontri_id', 'name', 'given_name'] as $claim) {
-            if (isset($claims[$claim]) && is_scalar($claims[$claim]) && trim((string) $claims[$claim]) !== '') {
-                return mb_substr(trim((string) $claims[$claim]), 0, 150);
-            }
-        }
-
-        return 'unknown';
     }
 
     private function cellValue(mixed $value): string

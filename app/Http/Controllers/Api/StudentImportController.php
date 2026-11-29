@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Auth\AuthContext;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\DownloadStudentImportTemplateRequest;
 use App\Http\Requests\Student\ImportStudentsRequest;
@@ -17,6 +18,7 @@ class StudentImportController extends Controller
     public function __invoke(
         ImportStudentsRequest $request,
         StudentImportService $studentImport,
+        AuthContext $auth,
     ): BinaryFileResponse {
         $validated = $request->validated();
         $result = $studentImport->import(
@@ -27,7 +29,7 @@ class StudentImportController extends Controller
             (int) $validated['study_plan_id'],
             $validated['study_plan_name_th'],
             (bool) $validated['is_international'],
-            $request->attributes->get('jwt_claims', []),
+            $auth->actorOr('unknown'),
         );
 
         return response()->download(

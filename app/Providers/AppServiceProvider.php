@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Auth\AuthContext;
 use App\Contracts\CmisApi;
 use App\Services\CmisService;
 use App\Services\QueueWorkerHeartbeat;
@@ -20,6 +21,10 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(CmisApi::class, CmisService::class);
+
+        // Read from the current request each time: AuthenticateJwt sets it
+        // after the container may already have been asked for one.
+        $this->app->bind(AuthContext::class, fn ($app) => AuthContext::fromRequest($app['request']));
     }
 
     /**

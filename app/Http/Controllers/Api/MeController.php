@@ -2,28 +2,25 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Auth\AuthContext;
 use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
 
 class MeController extends Controller
 {
     /**
      * API: GET /api/me
      */
-    public function show(Request $request)
+    public function show(AuthContext $auth)
     {
-        $claims = $request->attributes->get('jwt_claims', []);
-        $roles = isset($claims['role'])
-            ? (is_array($claims['role']) ? $claims['role'] : [$claims['role']])
-            : [];
+        $claims = $auth->claims;
 
         return ApiResponse::success([
             'nontri_id' => $claims['nontri_id'] ?? null,
             'name' => $claims['name'] ?? ($claims['given_name'] ?? null),
-            'role' => $roles,
-            'current_role' => $claims['current_role'] ?? ($roles[0] ?? null),
+            'role' => $auth->roles,
+            'current_role' => $auth->currentRole,
             'department_id' => $claims['department_id'] ?? null,
             'faculty_id' => $claims['faculty_id'] ?? null,
             'study_plan_id' => $claims['study_plan_id'] ?? null,

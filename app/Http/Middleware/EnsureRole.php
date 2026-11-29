@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Auth\AuthContext;
 use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use Closure;
@@ -21,10 +22,7 @@ class EnsureRole
 {
     public function handle(Request $request, Closure $next, string ...$allowedRoles): Response
     {
-        $claims = $request->attributes->get('jwt_claims', []);
-        $currentRole = $claims['current_role'] ?? null;
-
-        if (! is_string($currentRole) || ! in_array($currentRole, $allowedRoles, true)) {
+        if (! AuthContext::fromRequest($request)->actsAs($allowedRoles)) {
             return ApiResponse::error(
                 $allowedRoles === ['admin']
                     ? __('errors.auth.admin_only')
