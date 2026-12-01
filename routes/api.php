@@ -41,10 +41,11 @@ Route::prefix('auth')->group(function (): void {
     Route::post('/logout', [PortalAuthController::class, 'logout']);
 });
 
-Route::prefix('mock-login')->withoutMiddleware(AuthenticateJwt::class)->group(function (): void {
-    Route::get('/search', [MockLoginController::class, 'search']);
+// Development sign-in; 404 unless config/mock_login.php enables it.
+Route::prefix('mock-login')->withoutMiddleware(AuthenticateJwt::class)->middleware('mock_login')->group(function (): void {
+    Route::get('/search', [MockLoginController::class, 'search'])->middleware('mock_login:staff');
     Route::get('/students/search', [MockLoginController::class, 'searchStudents']);
-    Route::get('/system-teacher/{nontriId}', [MockLoginController::class, 'issueSystemTeacher']);
+    Route::get('/system-teacher/{nontriId}', [MockLoginController::class, 'issueSystemTeacher'])->middleware('mock_login:staff');
     Route::get('/student/{studentCode}', [MockLoginController::class, 'issueStudent'])
         ->whereNumber('studentCode');
 });
