@@ -6,6 +6,7 @@ use App\Auth\AuthContext;
 use App\Contracts\CmisApi;
 use App\Services\External\CmisService;
 use App\Services\Health\QueueWorkerHeartbeat;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Support\Facades\DB;
@@ -32,14 +33,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        DB::listen(function ($query) {
-
-            Log::info('SQL : '.$query->sql);
-
-            Log::info('Bindings : ', $query->bindings);
-
-            Log::info('Time : '.$query->time.' ms');
-        });
+        // Off unless LOG_QUERIES=true. Bindings are never logged: they hold
+        // students' ID card numbers, phone numbers and names.
+        if (config('logging.log_queries')) {
+            DB::listen(fn (QueryExecuted $query) => Log::debug('SQL', [
+                'sql' => $query->sql,
+                'time_ms' => $query->time,
+            ]));
+        }
 
         Event::listen(DiagnosingHealth::class, function (): void {
             DB::connection()->getPdo();

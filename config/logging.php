@@ -22,6 +22,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Query Log
+    |--------------------------------------------------------------------------
+    |
+    | Logs each SQL statement and its time at debug level, without the bound
+    | values (they contain personal data). For local troubleshooting only.
+    |
+    */
+
+    'log_queries' => filter_var(env('LOG_QUERIES', false), FILTER_VALIDATE_BOOL),
+
+    /*
+    |--------------------------------------------------------------------------
     | Deprecations Log Channel
     |--------------------------------------------------------------------------
     |
