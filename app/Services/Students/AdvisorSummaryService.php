@@ -14,7 +14,7 @@ use JsonException;
  * by study year, by plan status and by entry year.
  *
  * Plan status of a studying student comes from the grade import, which already
- * compares the grades with the study plan: data/enrollments_not_pass/{code}.json
+ * compares the grades with the study plan: data/enrollments_not_pass/{id}.json
  * lists the courses of the plan that are due (up to the latest imported term)
  * but not passed or not taken. A non-empty list = off plan, an empty list = on
  * plan, no file = unknown (grades were never imported).
@@ -159,7 +159,7 @@ class AdvisorSummaryService
                     $studyingByStudyYear[(int) $row->study_year]++;
                 }
 
-                $pending = $this->pendingCoursesOf((string) $row->student_code);
+                $pending = $this->pendingCoursesOf((int) $row->id);
                 $plan = $pending === null ? self::PLAN_UNKNOWN : ($pending === [] ? self::PLAN_ON : self::PLAN_OFF);
                 $planStatus[$plan]++;
                 $byEntryYear[$year]['plan'][$plan]++;
@@ -234,15 +234,10 @@ class AdvisorSummaryService
         return [self::PLAN_ON => 0, self::PLAN_OFF => 0, self::PLAN_UNKNOWN => 0];
     }
 
-    private function pendingCoursesOf(string $studentCode): ?array
+    private function pendingCoursesOf(int $studentId): ?array
     {
-        // The code becomes part of a file path: digits only.
-        if (preg_match('/^\d{1,10}$/', $studentCode) !== 1) {
-            return null;
-        }
-
         try {
-            $notPass = $this->jsonFiles->read(StudentDataPaths::enrollmentsNotPass($studentCode));
+            $notPass = $this->jsonFiles->read(StudentDataPaths::enrollmentsNotPass($studentId));
         } catch (JsonException) {
             return null;
         }

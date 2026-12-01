@@ -26,14 +26,14 @@ class StudentAcademicOverviewService
         $studentCode = trim((string) $student->student_code);
         $missingSections = [];
         $historyRows = $this->readOptionalJson(
-            StudentDataPaths::graphBySemester($studentCode),
+            StudentDataPaths::graphBySemester((int) $student->id),
             'academic_history',
             $missingSections,
         );
         $history = $this->academicHistory($historyRows);
         $baseline = $this->academicBaseline->resolve($student, $historyRows);
         $pendingRows = $this->readOptionalJson(
-            StudentDataPaths::enrollmentsNotPass($studentCode),
+            StudentDataPaths::enrollmentsNotPass((int) $student->id),
             'pending_courses',
             $missingSections,
         );
@@ -76,7 +76,7 @@ class StudentAcademicOverviewService
         $studentCode = trim((string) $student->student_code);
         $missingSections = [];
         $attemptPayload = $this->readOptionalJson(
-            StudentDataPaths::gradeAttempts($studentCode),
+            StudentDataPaths::gradeAttempts((int) $student->id),
             'grade_attempts',
             $missingSections,
         );
@@ -94,12 +94,12 @@ class StudentAcademicOverviewService
             $missingSections,
         );
         $pendingRows = $this->readOptionalJson(
-            StudentDataPaths::enrollmentsNotPass($studentCode),
+            StudentDataPaths::enrollmentsNotPass((int) $student->id),
             'pending_courses',
             $missingSections,
         );
         $historyRows = $this->readOptionalJson(
-            StudentDataPaths::graphBySemester($studentCode),
+            StudentDataPaths::graphBySemester((int) $student->id),
             'academic_history',
             $missingSections,
         );
@@ -277,7 +277,7 @@ class StudentAcademicOverviewService
     ): array {
         $studentCode = trim((string) $student->student_code);
         $attemptPayload = $this->readOptionalJson(
-            StudentDataPaths::gradeAttempts($studentCode),
+            StudentDataPaths::gradeAttempts((int) $student->id),
             'grade_attempts',
             $missingSections,
         );

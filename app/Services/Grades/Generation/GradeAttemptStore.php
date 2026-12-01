@@ -14,19 +14,19 @@ class GradeAttemptStore
 {
     public function __construct(private readonly LocalJsonFileStore $jsonFiles) {}
 
-    public function attempts(string $studentCode): ?array
+    public function attempts(int $studentId): ?array
     {
-        return $this->payload($studentCode)['grade_attempts'] ?? null;
+        return $this->payload($studentId)['grade_attempts'] ?? null;
     }
 
-    public function sourceImportId(string $studentCode): ?int
+    public function sourceImportId(int $studentId): ?int
     {
-        return $this->payload($studentCode)['source_import_id'] ?? null;
+        return $this->payload($studentId)['source_import_id'] ?? null;
     }
 
-    public function write(string $studentCode, ?int $sourceImportId, array $attempts): void
+    public function write(int $studentId, ?int $sourceImportId, array $attempts): void
     {
-        $this->jsonFiles->write(StudentDataPaths::gradeAttempts($studentCode), [
+        $this->jsonFiles->write(StudentDataPaths::gradeAttempts($studentId), [
             'source_import_id' => $sourceImportId,
             'grade_attempts' => $attempts,
         ]);
@@ -36,14 +36,14 @@ class GradeAttemptStore
      * Stored attempts plus the new ones; a new attempt for the same course
      * and term replaces the stored one. Sorted in study order.
      */
-    public function merge(string $studentCode, array $newAttempts): array
+    public function merge(int $studentId, array $newAttempts): array
     {
-        $existing = $this->attempts($studentCode) ?? [];
+        $existing = $this->attempts($studentId) ?? [];
 
         $merged = [];
 
         foreach ([...$existing, ...$newAttempts] as $attempt) {
-            $key = $this->attemptKey($attempt, $studentCode);
+            $key = $this->attemptKey($attempt);
             $merged[$key] = $attempt;
         }
 
@@ -62,9 +62,9 @@ class GradeAttemptStore
         }, $attempts);
     }
 
-    private function payload(string $studentCode): ?array
+    private function payload(int $studentId): ?array
     {
-        $decoded = $this->jsonFiles->read(StudentDataPaths::gradeAttempts($studentCode));
+        $decoded = $this->jsonFiles->read(StudentDataPaths::gradeAttempts($studentId));
 
         if ($decoded === null) {
             return null;
@@ -106,10 +106,13 @@ class GradeAttemptStore
         return (int) $value;
     }
 
-    private function attemptKey(array $attempt, string $studentCode): string
+    /**
+     * The file holds one student, so the student code is not part of the
+     * key: attempts imported before and after a code change still match.
+     */
+    private function attemptKey(array $attempt): string
     {
         return implode('|', [
-            $attempt['student_code'] ?? $studentCode,
             GradeValues::normalizeCode($attempt['course_code'] ?? ''),
             $attempt['academic_year'] ?? 0,
             $attempt['semester_order'] ?? 0,

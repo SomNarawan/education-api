@@ -10,8 +10,8 @@ use Tests\Concerns\BuildsSchoolRecords;
 use Tests\TestCase;
 
 /**
- * The student data routes take the student's id; the JSON files behind them
- * stay named by student code.
+ * The student data routes take the student's id, and the JSON files behind
+ * them are named by that id too.
  */
 class StudentRoutesByIdTest extends TestCase
 {
@@ -37,12 +37,12 @@ class StudentRoutesByIdTest extends TestCase
         $this->insertStudent(['id' => 1, 'student_code' => '6500000001', 'system_department_id' => 10]);
         $this->insertStudent(['id' => 2, 'student_code' => '6500000002', 'system_department_id' => 20]);
 
-        foreach (['6500000001', '6500000002'] as $code) {
-            $this->storeJson("data/enrollments/{$code}.json", [['course_code' => "C-{$code}"]]);
-            $this->storeJson("data/enrollments_pass/{$code}.json", [['course_code' => "P-{$code}"]]);
-            $this->storeJson("data/graph/by_semester/{$code}.json", [['semester' => 1, 'gpa' => 3.5]]);
-            $this->storeJson("data/graph/by_group/{$code}_1.json", ['group' => 1]);
-            $this->storeJson("data/grade_attempts/{$code}.json", [
+        foreach ([1 => '6500000001', 2 => '6500000002'] as $id => $code) {
+            $this->storeJson("data/enrollments/{$id}.json", [['course_code' => "C-{$code}"]]);
+            $this->storeJson("data/enrollments_pass/{$id}.json", [['course_code' => "P-{$code}"]]);
+            $this->storeJson("data/graph/by_semester/{$id}.json", [['semester' => 1, 'gpa' => 3.5]]);
+            $this->storeJson("data/graph/by_group/{$id}_1.json", ['group' => 1]);
+            $this->storeJson("data/grade_attempts/{$id}.json", [
                 'source_import_id' => null,
                 'grade_attempts' => [['course_code' => "C-{$code}"], ['course_code' => "D-{$code}"]],
             ]);
@@ -128,11 +128,11 @@ class StudentRoutesByIdTest extends TestCase
             ->assertJsonPath('data.reset_count', 2);
 
         $disk = Storage::disk('local');
-        $disk->assertMissing('data/enrollments/6500000001.json');
-        $disk->assertMissing('data/grade_attempts/6500000001.json');
-        $disk->assertMissing('data/graph/by_group/6500000001_1.json');
-        $disk->assertExists('data/enrollments/6500000002.json');
-        $disk->assertExists('data/grade_attempts/6500000002.json');
+        $disk->assertMissing('data/enrollments/1.json');
+        $disk->assertMissing('data/grade_attempts/1.json');
+        $disk->assertMissing('data/graph/by_group/1_1.json');
+        $disk->assertExists('data/enrollments/2.json');
+        $disk->assertExists('data/grade_attempts/2.json');
     }
 
     public function test_student_cannot_reset_their_own_grades(): void
@@ -141,7 +141,7 @@ class StudentRoutesByIdTest extends TestCase
             ->deleteJson('/api/students/1/grades', ['scope' => 'all'])
             ->assertForbidden();
 
-        Storage::disk('local')->assertExists('data/grade_attempts/6500000001.json');
+        Storage::disk('local')->assertExists('data/grade_attempts/1.json');
     }
 
     public function test_me_has_no_student_id_for_staff(): void

@@ -50,11 +50,7 @@ class AdvisorHistoryService
 
         foreach ($students as $student) {
             $code = (string) $student->student_code;
-            if (preg_match('/^\d{1,10}$/', $code) !== 1) {
-                continue;
-            }
-
-            $payload = $this->read(StudentDataPaths::gradeAttempts($code)) ?? [];
+            $payload = $this->read(StudentDataPaths::gradeAttempts((int) $student->id)) ?? [];
             $attempts = array_is_list($payload) ? $payload : ($payload['grade_attempts'] ?? []);
             $attempts = array_values(array_filter($attempts, 'is_array'));
             if ($attempts === []) {

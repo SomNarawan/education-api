@@ -44,19 +44,19 @@ class StudentGradeJsonGenerator
      * Adds newly imported attempts to the stored ones and regenerates.
      */
     public function generate(
-        string $studentCode,
+        int $studentId,
         array $newAttempts,
         array $planResponse,
         int $studyPlanId,
         ?int $importId = null,
     ): void {
-        $this->locked($studentCode, function () use ($studentCode, $newAttempts, $planResponse, $studyPlanId, $importId): void {
+        $this->locked($studentId, function () use ($studentId, $newAttempts, $planResponse, $studyPlanId, $importId): void {
             [$planRows, $totalCredits] = $this->studyPlanPayload
                 ->coursesAndTotalCredits($planResponse, $studyPlanId);
             $newAttempts = PlanSlots::withPlanCredits($newAttempts, $planRows);
-            $attempts = $this->attemptStore->merge($studentCode, $newAttempts);
+            $attempts = $this->attemptStore->merge($studentId, $newAttempts);
             $attempts = PlanSlots::withPlanCredits($attempts, $planRows, true);
-            $this->writeGeneratedData($studentCode, $attempts, $planRows, $totalCredits, $importId);
+            $this->writeGeneratedData($studentId, $attempts, $planRows, $totalCredits, $importId);
         });
     }
 
@@ -64,10 +64,10 @@ class StudentGradeJsonGenerator
      * Regenerates from the stored attempts, e.g. after the study plan changed.
      * False when the student has no stored attempts.
      */
-    public function recalculate(string $studentCode, array $planResponse, int $studyPlanId): bool
+    public function recalculate(int $studentId, array $planResponse, int $studyPlanId): bool
     {
-        return $this->locked($studentCode, function () use ($studentCode, $planResponse, $studyPlanId): bool {
-            $attempts = $this->attemptStore->attempts($studentCode);
+        return $this->locked($studentId, function () use ($studentId, $planResponse, $studyPlanId): bool {
+            $attempts = $this->attemptStore->attempts($studentId);
 
             if ($attempts === null) {
                 return false;
@@ -76,7 +76,7 @@ class StudentGradeJsonGenerator
             [$planRows, $totalCredits] = $this->studyPlanPayload
                 ->coursesAndTotalCredits($planResponse, $studyPlanId);
             $attempts = PlanSlots::withPlanCredits($attempts, $planRows, true);
-            $this->writeGeneratedData($studentCode, $attempts, $planRows, $totalCredits);
+            $this->writeGeneratedData($studentId, $attempts, $planRows, $totalCredits);
 
             return true;
         });
@@ -86,15 +86,15 @@ class StudentGradeJsonGenerator
      * Writes the plan as an enrollment list with no grades, for a student
      * who has none imported yet.
      */
-    public function initializeEnrollments(string $studentCode, array $planResponse, int $studyPlanId): void
+    public function initializeEnrollments(int $studentId, array $planResponse, int $studyPlanId): void
     {
-        $this->locked($studentCode, function () use ($studentCode, $planResponse, $studyPlanId): void {
+        $this->locked($studentId, function () use ($studentId, $planResponse, $studyPlanId): void {
             [$planRows] = $this->studyPlanPayload
                 ->coursesAndTotalCredits($planResponse, $studyPlanId);
             $enrollments = $this->records->enrollments(PlanSlots::fromPlanRows($planRows), [], []);
 
             $this->jsonFiles->write(
-                StudentDataPaths::enrollments($studentCode),
+                StudentDataPaths::enrollments($studentId),
                 $this->records->sort($enrollments),
             );
         });
@@ -104,17 +104,17 @@ class StudentGradeJsonGenerator
      * Deletes every generated file and zeroes the totals. Returns the number
      * of attempts removed, or null when there were none stored.
      */
-    public function resetAll(string $studentCode): ?int
+    public function resetAll(int $studentId): ?int
     {
-        return $this->locked($studentCode, function () use ($studentCode): ?int {
-            $attempts = $this->attemptStore->attempts($studentCode);
+        return $this->locked($studentId, function () use ($studentId): ?int {
+            $attempts = $this->attemptStore->attempts($studentId);
 
             if ($attempts === null) {
                 return null;
             }
 
-            $this->deleteGeneratedData($studentCode);
-            $this->updateStudentAcademicSummary($studentCode, $this->emptyAcademicSummary());
+            $this->deleteGeneratedData($studentId);
+            $this->updateStudentAcademicSummary($studentId, $this->emptyAcademicSummary());
 
             return count($attempts);
         });
@@ -125,14 +125,14 @@ class StudentGradeJsonGenerator
      * Returns the number removed, or null when there were none stored.
      */
     public function resetSemester(
-        string $studentCode,
+        int $studentId,
         int $studyYear,
         int $semester,
         array $planResponse,
         int $studyPlanId,
     ): ?int {
-        return $this->locked($studentCode, function () use ($studentCode, $studyYear, $semester, $planResponse, $studyPlanId): ?int {
-            $attempts = $this->attemptStore->attempts($studentCode);
+        return $this->locked($studentId, function () use ($studentId, $studyYear, $semester, $planResponse, $studyPlanId): ?int {
+            $attempts = $this->attemptStore->attempts($studentId);
 
             if ($attempts === null) {
                 return null;
@@ -145,7 +145,7 @@ class StudentGradeJsonGenerator
             [$planRows, $totalCredits] = $this->studyPlanPayload
                 ->coursesAndTotalCredits($planResponse, $studyPlanId);
             $attempts = PlanSlots::withPlanCredits($attempts, $planRows, true);
-            $attempts = $this->studyYears->withStudyYears($studentCode, $attempts, $planRows);
+            $attempts = $this->studyYears->withStudyYears($studentId, $attempts, $planRows);
             $remainingAttempts = array_values(array_filter(
                 $attempts,
                 fn (array $attempt): bool => (int) $attempt['study_year'] !== $studyYear
@@ -158,13 +158,13 @@ class StudentGradeJsonGenerator
             }
 
             if ($remainingAttempts === []) {
-                $this->deleteGeneratedData($studentCode);
-                $this->updateStudentAcademicSummary($studentCode, $this->emptyAcademicSummary());
+                $this->deleteGeneratedData($studentId);
+                $this->updateStudentAcademicSummary($studentId, $this->emptyAcademicSummary());
 
                 return $resetCount;
             }
 
-            $this->writeGeneratedData($studentCode, $remainingAttempts, $planRows, $totalCredits);
+            $this->writeGeneratedData($studentId, $remainingAttempts, $planRows, $totalCredits);
 
             return $resetCount;
         });
@@ -176,22 +176,22 @@ class StudentGradeJsonGenerator
      * @param  Closure(): T  $callback
      * @return T
      */
-    private function locked(string $studentCode, Closure $callback): mixed
+    private function locked(int $studentId, Closure $callback): mixed
     {
-        return Cache::lock(StudentDataPaths::lockName($studentCode), 120)->block(60, $callback);
+        return Cache::lock(StudentDataPaths::lockName($studentId), 120)->block(60, $callback);
     }
 
     private function writeGeneratedData(
-        string $studentCode,
+        int $studentId,
         array $attempts,
         array $planRows,
         float $totalCredits,
         ?int $sourceImportId = null,
     ): void {
-        $sourceImportId ??= $this->attemptStore->sourceImportId($studentCode);
+        $sourceImportId ??= $this->attemptStore->sourceImportId($studentId);
         $attempts = $this->attemptStore->withoutSourceImportIds($attempts);
-        $attempts = $this->studyYears->withStudyYears($studentCode, $attempts, $planRows);
-        $this->attemptStore->write($studentCode, $sourceImportId, $attempts);
+        $attempts = $this->studyYears->withStudyYears($studentId, $attempts, $planRows);
+        $this->attemptStore->write($studentId, $sourceImportId, $attempts);
 
         $aggregates = $this->allocator->aggregate($attempts);
         [$slots, $assigned, $over] = $this->allocator->allocate(PlanSlots::fromPlanRows($planRows), $aggregates);
@@ -210,52 +210,52 @@ class StudentGradeJsonGenerator
             $semesterGraph,
         );
 
-        $this->jsonFiles->write(StudentDataPaths::enrollments($studentCode), $enrollments);
-        $this->jsonFiles->write(StudentDataPaths::enrollmentsNotPass($studentCode), $notPass);
-        $this->jsonFiles->write(StudentDataPaths::enrollmentsPass($studentCode), $passedAfterFailure);
-        $this->jsonFiles->write(StudentDataPaths::enrollmentsOver($studentCode), $overRecords);
+        $this->jsonFiles->write(StudentDataPaths::enrollments($studentId), $enrollments);
+        $this->jsonFiles->write(StudentDataPaths::enrollmentsNotPass($studentId), $notPass);
+        $this->jsonFiles->write(StudentDataPaths::enrollmentsPass($studentId), $passedAfterFailure);
+        $this->jsonFiles->write(StudentDataPaths::enrollmentsOver($studentId), $overRecords);
 
-        $this->jsonFiles->write(StudentDataPaths::graphByCredit($studentCode), $this->graphs->byCredit(
+        $this->jsonFiles->write(StudentDataPaths::graphByCredit($studentId), $this->graphs->byCredit(
             $assigned,
             $over,
             $totalCredits,
             $academicSummary['passed_credits'],
             $academicSummary['overed_credits'],
         ));
-        $this->jsonFiles->write(StudentDataPaths::graphBySemester($studentCode), $semesterGraph);
-        $this->writeGroupGraphs($studentCode, $this->graphs->byGroup($slots, $assigned, $over));
+        $this->jsonFiles->write(StudentDataPaths::graphBySemester($studentId), $semesterGraph);
+        $this->writeGroupGraphs($studentId, $this->graphs->byGroup($slots, $assigned, $over));
 
-        $this->updateStudentAcademicSummary($studentCode, $academicSummary);
+        $this->updateStudentAcademicSummary($studentId, $academicSummary);
     }
 
     /**
      * Writes one file per group graph and removes files left from a run that
      * had more groups.
      */
-    private function writeGroupGraphs(string $studentCode, array $groupGraphs): void
+    private function writeGroupGraphs(int $studentId, array $groupGraphs): void
     {
         $groupFiles = [];
 
         foreach ($groupGraphs as $index => $graph) {
-            $path = StudentDataPaths::graphByGroup($studentCode, $index + 1);
+            $path = StudentDataPaths::graphByGroup($studentId, $index + 1);
             $groupFiles[] = $path;
             $this->jsonFiles->write($path, $graph);
         }
 
         foreach ($this->jsonFiles->files(StudentDataPaths::GRAPH_BY_GROUP_DIRECTORY) as $path) {
-            if (StudentDataPaths::isGraphByGroupOf($path, $studentCode)
+            if (StudentDataPaths::isGraphByGroupOf($path, $studentId)
                 && ! in_array($path, $groupFiles, true)) {
                 $this->jsonFiles->delete($path);
             }
         }
     }
 
-    private function deleteGeneratedData(string $studentCode): void
+    private function deleteGeneratedData(int $studentId): void
     {
-        $this->jsonFiles->delete(StudentDataPaths::fixedFiles($studentCode));
+        $this->jsonFiles->delete(StudentDataPaths::fixedFiles($studentId));
 
         foreach ($this->jsonFiles->files(StudentDataPaths::GRAPH_BY_GROUP_DIRECTORY) as $path) {
-            if (StudentDataPaths::isGraphByGroupOf($path, $studentCode)) {
+            if (StudentDataPaths::isGraphByGroupOf($path, $studentId)) {
                 $this->jsonFiles->delete($path);
             }
         }
@@ -289,10 +289,10 @@ class StudentGradeJsonGenerator
         ];
     }
 
-    private function updateStudentAcademicSummary(string $studentCode, array $summary): void
+    private function updateStudentAcademicSummary(int $studentId, array $summary): void
     {
         Student::query()
-            ->where('student_code', $studentCode)
+            ->whereKey($studentId)
             ->update($summary);
     }
 }

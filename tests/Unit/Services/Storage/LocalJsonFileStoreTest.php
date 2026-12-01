@@ -13,7 +13,7 @@ class LocalJsonFileStoreTest extends TestCase
     {
         Storage::fake('local');
         $store = new LocalJsonFileStore;
-        $path = StudentDataPaths::enrollments('6500000001');
+        $path = StudentDataPaths::enrollments(1);
 
         $store->write($path, ['first']);
         $store->write($path, ['second' => 'ข้อมูล']);
@@ -25,11 +25,11 @@ class LocalJsonFileStoreTest extends TestCase
     public function test_listing_skips_temporary_files(): void
     {
         Storage::fake('local');
-        Storage::disk('local')->put('data/graph/by_group/6500000001_1.json', '[]');
-        Storage::disk('local')->put('data/graph/by_group/6500000001_1.json.abc.tmp', '[');
+        Storage::disk('local')->put('data/graph/by_group/1_1.json', '[]');
+        Storage::disk('local')->put('data/graph/by_group/1_1.json.abc.tmp', '[');
 
         $this->assertSame(
-            ['data/graph/by_group/6500000001_1.json'],
+            ['data/graph/by_group/1_1.json'],
             (new LocalJsonFileStore)->files(StudentDataPaths::GRAPH_BY_GROUP_DIRECTORY),
         );
     }
@@ -48,10 +48,10 @@ class LocalJsonFileStoreTest extends TestCase
 
     public function test_group_graph_paths_match_only_their_student(): void
     {
-        $path = StudentDataPaths::graphByGroup('6500000001', 2);
+        $path = StudentDataPaths::graphByGroup(1, 2);
 
-        $this->assertSame('data/graph/by_group/6500000001_2.json', $path);
-        $this->assertTrue(StudentDataPaths::isGraphByGroupOf($path, '6500000001'));
-        $this->assertFalse(StudentDataPaths::isGraphByGroupOf($path, '500000001'));
+        $this->assertSame('data/graph/by_group/1_2.json', $path);
+        $this->assertTrue(StudentDataPaths::isGraphByGroupOf($path, 1));
+        $this->assertFalse(StudentDataPaths::isGraphByGroupOf($path, 11));
     }
 }

@@ -99,7 +99,7 @@ class StudentAccessTest extends TestCase
     public function test_student_reads_own_files_by_id(): void
     {
         Storage::fake('local');
-        Storage::disk('local')->put('data/enrollments/6500000002.json', '[{"course_code":"01417167"}]');
+        Storage::disk('local')->put('data/enrollments/2.json', '[{"course_code":"01417167"}]');
 
         $this->withToken($this->token(['role' => ['student'], 'nontri_id' => '6500000002', 'student_id' => 2]))
             ->getJson('/api/students/2/enrollments')

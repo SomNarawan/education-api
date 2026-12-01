@@ -1,7 +1,7 @@
 {
     "generate_first_import": {
         "files": {
-            "data/enrollments/6520500001.json": [
+            "data/enrollments/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",
@@ -921,7 +921,7 @@
                     "credit": 2
                 }
             ],
-            "data/enrollments_not_pass/6520500001.json": [
+            "data/enrollments_not_pass/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคปลาย",
@@ -959,7 +959,7 @@
                     "credit": 3
                 }
             ],
-            "data/enrollments_over/6520500001.json": [
+            "data/enrollments_over/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",
@@ -997,7 +997,7 @@
                     "credit": 3
                 }
             ],
-            "data/enrollments_pass/6520500001.json": [
+            "data/enrollments_pass/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคปลาย",
@@ -1017,7 +1017,7 @@
                     "credit": 3
                 }
             ],
-            "data/grade_attempts/6520500001.json": {
+            "data/grade_attempts/1.json": {
                 "source_import_id": 11,
                 "grade_attempts": [
                     {
@@ -1295,7 +1295,7 @@
                     }
                 ]
             },
-            "data/graph/by_credit/6520500001.json": [
+            "data/graph/by_credit/1.json": [
                 {
                     "type": "credit_study",
                     "credits_study": 38,
@@ -1309,7 +1309,7 @@
                     "gpa": 4
                 }
             ],
-            "data/graph/by_group/6520500001_1.json": [
+            "data/graph/by_group/1_1.json": [
                 {
                     "course_group": "หมวดวิชาเฉพาะ",
                     "gpa": 2,
@@ -1351,7 +1351,7 @@
                     "overed_credits": 0
                 }
             ],
-            "data/graph/by_group/6520500001_2.json": [
+            "data/graph/by_group/1_2.json": [
                 {
                     "course_group": "หมวดวิชาศึกษาทั่วไป",
                     "gpa": 2.84,
@@ -1425,7 +1425,7 @@
                     "overed_credits": 0
                 }
             ],
-            "data/graph/by_semester/6520500001.json": [
+            "data/graph/by_semester/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",
@@ -1594,7 +1594,7 @@
     },
     "generate_second_import": {
         "files": {
-            "data/enrollments/6520500001.json": [
+            "data/enrollments/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",
@@ -2514,7 +2514,7 @@
                     "credit": 2
                 }
             ],
-            "data/enrollments_not_pass/6520500001.json": [
+            "data/enrollments_not_pass/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคปลาย",
@@ -2642,7 +2642,7 @@
                     "credit": 3
                 }
             ],
-            "data/enrollments_over/6520500001.json": [
+            "data/enrollments_over/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",
@@ -2680,7 +2680,7 @@
                     "credit": 3
                 }
             ],
-            "data/enrollments_pass/6520500001.json": [
+            "data/enrollments_pass/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคปลาย",
@@ -2718,7 +2718,7 @@
                     "credit": 3
                 }
             ],
-            "data/grade_attempts/6520500001.json": {
+            "data/grade_attempts/1.json": {
                 "source_import_id": 12,
                 "grade_attempts": [
                     {
@@ -3152,7 +3152,7 @@
                     }
                 ]
             },
-            "data/graph/by_credit/6520500001.json": [
+            "data/graph/by_credit/1.json": [
                 {
                     "type": "credit_study",
                     "credits_study": 66,
@@ -3166,7 +3166,7 @@
                     "gpa": 4
                 }
             ],
-            "data/graph/by_group/6520500001_1.json": [
+            "data/graph/by_group/1_1.json": [
                 {
                     "course_group": "หมวดวิชาเฉพาะ",
                     "gpa": 2.48,
@@ -3232,7 +3232,7 @@
                     "overed_credits": 0
                 }
             ],
-            "data/graph/by_group/6520500001_2.json": [
+            "data/graph/by_group/1_2.json": [
                 {
                     "course_group": "หมวดวิชาศึกษาทั่วไป",
                     "gpa": 2.76,
@@ -3322,7 +3322,7 @@
                     "overed_credits": 0
                 }
             ],
-            "data/graph/by_group/6520500001_3.json": [
+            "data/graph/by_group/1_3.json": [
                 {
                     "course_group": "หมวดวิชาเลือกเสรี",
                     "gpa": 3.5,
@@ -3340,7 +3340,7 @@
                     "overed_credits": 0
                 }
             ],
-            "data/graph/by_semester/6520500001.json": [
+            "data/graph/by_semester/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",
@@ -3608,7 +3608,7 @@
     },
     "recalculate": {
         "files": {
-            "data/enrollments/6520500001.json": [
+            "data/enrollments/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",
@@ -4528,7 +4528,7 @@
                     "credit": 2
                 }
             ],
-            "data/enrollments_not_pass/6520500001.json": [
+            "data/enrollments_not_pass/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคปลาย",
@@ -4656,7 +4656,7 @@
                     "credit": 3
                 }
             ],
-            "data/enrollments_over/6520500001.json": [
+            "data/enrollments_over/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",
@@ -4694,7 +4694,7 @@
                     "credit": 3
                 }
             ],
-            "data/enrollments_pass/6520500001.json": [
+            "data/enrollments_pass/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคปลาย",
@@ -4732,7 +4732,7 @@
                     "credit": 3
                 }
             ],
-            "data/grade_attempts/6520500001.json": {
+            "data/grade_attempts/1.json": {
                 "source_import_id": 12,
                 "grade_attempts": [
                     {
@@ -5166,7 +5166,7 @@
                     }
                 ]
             },
-            "data/graph/by_credit/6520500001.json": [
+            "data/graph/by_credit/1.json": [
                 {
                     "type": "credit_study",
                     "credits_study": 66,
@@ -5180,7 +5180,7 @@
                     "gpa": 4
                 }
             ],
-            "data/graph/by_group/6520500001_1.json": [
+            "data/graph/by_group/1_1.json": [
                 {
                     "course_group": "หมวดวิชาเฉพาะ",
                     "gpa": 2.48,
@@ -5246,7 +5246,7 @@
                     "overed_credits": 0
                 }
             ],
-            "data/graph/by_group/6520500001_2.json": [
+            "data/graph/by_group/1_2.json": [
                 {
                     "course_group": "หมวดวิชาศึกษาทั่วไป",
                     "gpa": 2.76,
@@ -5336,7 +5336,7 @@
                     "overed_credits": 0
                 }
             ],
-            "data/graph/by_group/6520500001_3.json": [
+            "data/graph/by_group/1_3.json": [
                 {
                     "course_group": "หมวดวิชาเลือกเสรี",
                     "gpa": 3.5,
@@ -5354,7 +5354,7 @@
                     "overed_credits": 0
                 }
             ],
-            "data/graph/by_semester/6520500001.json": [
+            "data/graph/by_semester/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",
@@ -5623,7 +5623,7 @@
     "reset_year_1_semester_2_count": 12,
     "reset_year_1_semester_2": {
         "files": {
-            "data/enrollments/6520500001.json": [
+            "data/enrollments/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",
@@ -6525,7 +6525,7 @@
                     "credit": 2
                 }
             ],
-            "data/enrollments_not_pass/6520500001.json": [
+            "data/enrollments_not_pass/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",
@@ -6797,7 +6797,7 @@
                     "credit": 3
                 }
             ],
-            "data/enrollments_over/6520500001.json": [
+            "data/enrollments_over/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",
@@ -6817,8 +6817,8 @@
                     "credit": 1
                 }
             ],
-            "data/enrollments_pass/6520500001.json": [],
-            "data/grade_attempts/6520500001.json": {
+            "data/enrollments_pass/1.json": [],
+            "data/grade_attempts/1.json": {
                 "source_import_id": 12,
                 "grade_attempts": [
                     {
@@ -7096,7 +7096,7 @@
                     }
                 ]
             },
-            "data/graph/by_credit/6520500001.json": [
+            "data/graph/by_credit/1.json": [
                 {
                     "type": "credit_study",
                     "credits_study": 44,
@@ -7110,7 +7110,7 @@
                     "gpa": 0
                 }
             ],
-            "data/graph/by_group/6520500001_1.json": [
+            "data/graph/by_group/1_1.json": [
                 {
                     "course_group": "หมวดวิชาเฉพาะ",
                     "gpa": 2.75,
@@ -7176,7 +7176,7 @@
                     "overed_credits": 0
                 }
             ],
-            "data/graph/by_group/6520500001_2.json": [
+            "data/graph/by_group/1_2.json": [
                 {
                     "course_group": "หมวดวิชาศึกษาทั่วไป",
                     "gpa": 2.5,
@@ -7234,7 +7234,7 @@
                     "overed_credits": 0
                 }
             ],
-            "data/graph/by_group/6520500001_3.json": [
+            "data/graph/by_group/1_3.json": [
                 {
                     "course_group": "หมวดวิชาเลือกเสรี",
                     "gpa": 3.5,
@@ -7252,7 +7252,7 @@
                     "overed_credits": 0
                 }
             ],
-            "data/graph/by_semester/6520500001.json": [
+            "data/graph/by_semester/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",
@@ -7448,7 +7448,7 @@
     "reset_missing_semester_count": 0,
     "initialize_new_student": {
         "files": {
-            "data/enrollments/6520500001.json": [
+            "data/enrollments/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",
@@ -8350,7 +8350,7 @@
                     "credit": 2
                 }
             ],
-            "data/enrollments/6620500002.json": [
+            "data/enrollments/2.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",
@@ -9234,7 +9234,7 @@
                     "credit": 2
                 }
             ],
-            "data/enrollments_not_pass/6520500001.json": [
+            "data/enrollments_not_pass/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",
@@ -9506,7 +9506,7 @@
                     "credit": 3
                 }
             ],
-            "data/enrollments_over/6520500001.json": [
+            "data/enrollments_over/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",
@@ -9526,8 +9526,8 @@
                     "credit": 1
                 }
             ],
-            "data/enrollments_pass/6520500001.json": [],
-            "data/grade_attempts/6520500001.json": {
+            "data/enrollments_pass/1.json": [],
+            "data/grade_attempts/1.json": {
                 "source_import_id": 12,
                 "grade_attempts": [
                     {
@@ -9805,7 +9805,7 @@
                     }
                 ]
             },
-            "data/graph/by_credit/6520500001.json": [
+            "data/graph/by_credit/1.json": [
                 {
                     "type": "credit_study",
                     "credits_study": 44,
@@ -9819,7 +9819,7 @@
                     "gpa": 0
                 }
             ],
-            "data/graph/by_group/6520500001_1.json": [
+            "data/graph/by_group/1_1.json": [
                 {
                     "course_group": "หมวดวิชาเฉพาะ",
                     "gpa": 2.75,
@@ -9885,7 +9885,7 @@
                     "overed_credits": 0
                 }
             ],
-            "data/graph/by_group/6520500001_2.json": [
+            "data/graph/by_group/1_2.json": [
                 {
                     "course_group": "หมวดวิชาศึกษาทั่วไป",
                     "gpa": 2.5,
@@ -9943,7 +9943,7 @@
                     "overed_credits": 0
                 }
             ],
-            "data/graph/by_group/6520500001_3.json": [
+            "data/graph/by_group/1_3.json": [
                 {
                     "course_group": "หมวดวิชาเลือกเสรี",
                     "gpa": 3.5,
@@ -9961,7 +9961,7 @@
                     "overed_credits": 0
                 }
             ],
-            "data/graph/by_semester/6520500001.json": [
+            "data/graph/by_semester/1.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",
@@ -10157,7 +10157,7 @@
     "reset_all_count": 21,
     "reset_all": {
         "files": {
-            "data/enrollments/6620500002.json": [
+            "data/enrollments/2.json": [
                 {
                     "study_year": 1,
                     "semester": "ภาคต้น",

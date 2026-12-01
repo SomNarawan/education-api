@@ -42,13 +42,12 @@ class StudentGradeController extends Controller
             );
         }
 
-        // The grade files are named by student code.
         $studentCode = $student->student_code;
         $validated = $request->validated();
         $scope = $validated['scope'];
 
         if ($scope === 'all') {
-            $resetCount = $this->generator->resetAll($studentCode);
+            $resetCount = $this->generator->resetAll($id);
 
             return $this->resetResponse(
                 $studentCode,
@@ -75,7 +74,7 @@ class StudentGradeController extends Controller
             (int) $student->curriculum_id,
         );
         $resetCount = $this->generator->resetSemester(
-            $studentCode,
+            $id,
             $studyYear,
             $semester,
             $resolvedPlan['courses'],

@@ -36,8 +36,9 @@ class GradeImportStudentRowsProcessor
 
         while ($pendingRows !== []) {
             try {
+                // resolve() above has thrown if the student is missing.
                 $this->generator->generate(
-                    (string) $pendingRows[0]['student_code'],
+                    (int) $student->id,
                     $pendingRows,
                     $resolvedPlan['courses'],
                     $resolvedPlan['study_plan_id'],

@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Schema;
  */
 class StudyYearResolver
 {
-    public function entryYear(string $studentCode, array $attempts, array $planRows): int
+    public function entryYear(int $studentId, array $attempts, array $planRows): int
     {
         $planEntryYear = $this->planEntryYear($planRows);
 
@@ -20,7 +20,8 @@ class StudyYearResolver
             return $planEntryYear;
         }
 
-        $standing = $this->studentStanding($studentCode);
+        $standing = $this->studentStanding($studentId);
+        $studentCode = (string) ($standing['student_code'] ?? '');
         $entryYear = is_numeric($standing['entry_year'] ?? null)
             ? (int) $standing['entry_year']
             : 0;
@@ -44,9 +45,9 @@ class StudyYearResolver
     /**
      * Sets study_year on each attempt from its academic year.
      */
-    public function withStudyYears(string $studentCode, array $attempts, array $planRows): array
+    public function withStudyYears(int $studentId, array $attempts, array $planRows): array
     {
-        $entryYear = $this->entryYear($studentCode, $attempts, $planRows);
+        $entryYear = $this->entryYear($studentId, $attempts, $planRows);
 
         return array_map(
             fn (array $attempt) => [
@@ -57,16 +58,16 @@ class StudyYearResolver
         );
     }
 
-    private function studentStanding(string $studentCode): ?array
+    private function studentStanding(int $studentId): ?array
     {
         if (! Schema::hasTable('students')) {
             return null;
         }
 
         return Student::query()
-            ->where('student_code', $studentCode)
-            ->first(['entry_year', 'study_year', 'study_semester'])
-            ?->only(['entry_year', 'study_year', 'study_semester']);
+            ->whereKey($studentId)
+            ->first(['student_code', 'entry_year', 'study_year', 'study_semester'])
+            ?->only(['student_code', 'entry_year', 'study_year', 'study_semester']);
     }
 
     private function planEntryYear(array $planRows): ?int

@@ -28,6 +28,11 @@ class StudentGradeJsonGeneratorSnapshotTest extends TestCase
 
     private const NEW_STUDENT = '6620500002';
 
+    // The rows below are inserted in this order, so they get these ids.
+    private const STUDENT_ID = 1;
+
+    private const NEW_STUDENT_ID = 2;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -63,29 +68,29 @@ class StudentGradeJsonGeneratorSnapshotTest extends TestCase
         $plan = json_decode(file_get_contents(self::FIXTURES.'/study_plan_3_courses.json'), true);
         $steps = [];
 
-        $generator->generate(self::STUDENT, $this->firstYearAttempts(), $plan, 3, 11);
+        $generator->generate(self::STUDENT_ID, $this->firstYearAttempts(), $plan, 3, 11);
         $steps['generate_first_import'] = $this->state();
 
-        $generator->generate(self::STUDENT, $this->secondYearAttempts(), $plan, 3, 12);
+        $generator->generate(self::STUDENT_ID, $this->secondYearAttempts(), $plan, 3, 12);
         $steps['generate_second_import'] = $this->state();
 
-        $this->assertTrue($generator->recalculate(self::STUDENT, $plan, 3));
+        $this->assertTrue($generator->recalculate(self::STUDENT_ID, $plan, 3));
         $steps['recalculate'] = $this->state();
 
-        $steps['reset_year_1_semester_2_count'] = $generator->resetSemester(self::STUDENT, 1, 2, $plan, 3);
+        $steps['reset_year_1_semester_2_count'] = $generator->resetSemester(self::STUDENT_ID, 1, 2, $plan, 3);
         $steps['reset_year_1_semester_2'] = $this->state();
 
-        $steps['reset_missing_semester_count'] = $generator->resetSemester(self::STUDENT, 4, 2, $plan, 3);
+        $steps['reset_missing_semester_count'] = $generator->resetSemester(self::STUDENT_ID, 4, 2, $plan, 3);
 
-        $generator->initializeEnrollments(self::NEW_STUDENT, $plan, 3);
+        $generator->initializeEnrollments(self::NEW_STUDENT_ID, $plan, 3);
         $steps['initialize_new_student'] = $this->state();
 
-        $this->assertFalse($generator->recalculate(self::NEW_STUDENT, $plan, 3));
+        $this->assertFalse($generator->recalculate(self::NEW_STUDENT_ID, $plan, 3));
 
-        $steps['reset_all_count'] = $generator->resetAll(self::STUDENT);
+        $steps['reset_all_count'] = $generator->resetAll(self::STUDENT_ID);
         $steps['reset_all'] = $this->state();
 
-        $this->assertNull($generator->resetAll(self::STUDENT));
+        $this->assertNull($generator->resetAll(self::STUDENT_ID));
 
         $snapshotPath = self::FIXTURES.'/snapshot.json';
         $actual = json_encode($steps, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)."\n";

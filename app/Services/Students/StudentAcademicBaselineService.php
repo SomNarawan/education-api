@@ -20,11 +20,9 @@ class StudentAcademicBaselineService
             'gpax' => (float) ($student->gpax ?? 0),
             'credits' => (int) ($student->passed_credits ?? 0),
         ];
-        $studentCode = trim((string) $student->student_code);
-
-        if ($historyRows === null && $studentCode !== '') {
+        if ($historyRows === null && $student->id !== null) {
             $historyRows = $this->jsonFiles->read(
-                StudentDataPaths::graphBySemester($studentCode)
+                StudentDataPaths::graphBySemester((int) $student->id)
             );
         }
 

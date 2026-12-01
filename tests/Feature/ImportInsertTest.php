@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Students\SaveStudent;
 use App\Constants\Status;
 use App\Contracts\CmisApi;
 use App\Models\DataImport;
+use App\Models\Student;
 use App\Services\Auth\JwtIssuer;
 use App\Services\StudyPlans\StudentStudyPlanStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -95,8 +97,9 @@ class ImportInsertTest extends TestCase
         $this->assertDatabaseHas('students', ['student_code' => '6700000002', 'title_id' => 3]);
 
         // A new student starts with empty enrolment files for the plan.
-        Storage::disk('local')->assertExists('data/enrollments/6700000001.json');
-        Storage::disk('local')->assertExists('data/enrollments/6700000002.json');
+        foreach (DB::table('students')->pluck('id') as $studentId) {
+            Storage::disk('local')->assertExists("data/enrollments/{$studentId}.json");
+        }
     }
 
     public function test_student_import_records_the_import(): void
@@ -201,7 +204,7 @@ class ImportInsertTest extends TestCase
         $this->assertSame(3, $import->success_count);
         $this->assertSame(0, $import->failed_count);
 
-        $attempts = json_decode(Storage::disk('local')->get('data/grade_attempts/6520500001.json'), true);
+        $attempts = json_decode(Storage::disk('local')->get("data/grade_attempts/{$id}.json"), true);
         $this->assertCount(3, $attempts['grade_attempts']);
         $this->assertSame($import->id, $attempts['source_import_id']);
 
@@ -218,8 +221,8 @@ class ImportInsertTest extends TestCase
 
     public function test_grade_rows_that_cannot_be_imported_fail_and_the_rest_are_saved(): void
     {
-        $this->insertStudent(['student_code' => '6520500001', 'curriculum_id' => 4, 'study_plan_id' => 3, 'study_year' => 2, 'study_semester' => 1, 'system_department_id' => 10]);
-        $this->insertStudent(['student_code' => '6520500009', 'curriculum_id' => 99, 'study_plan_id' => 3, 'system_department_id' => 10]);
+        $id = $this->insertStudent(['student_code' => '6520500001', 'curriculum_id' => 4, 'study_plan_id' => 3, 'study_year' => 2, 'study_semester' => 1, 'system_department_id' => 10]);
+        $otherCurriculumId = $this->insertStudent(['student_code' => '6520500009', 'curriculum_id' => 99, 'study_plan_id' => 3, 'system_department_id' => 10]);
 
         $this->importGrades([
             ['6520500001', '01417167', 'C', '1', 'A', '2565', 'ภาคต้น'],
@@ -234,9 +237,37 @@ class ImportInsertTest extends TestCase
         $this->assertSame(3, $import->failed_count);
 
         $disk = Storage::disk('local');
-        $this->assertCount(1, json_decode($disk->get('data/grade_attempts/6520500001.json'), true)['grade_attempts']);
-        $disk->assertMissing('data/grade_attempts/6599999999.json');
-        $disk->assertMissing('data/grade_attempts/6520500009.json');
+        $this->assertCount(1, json_decode($disk->get("data/grade_attempts/{$id}.json"), true)['grade_attempts']);
+        $disk->assertMissing("data/grade_attempts/{$otherCurriculumId}.json");
+        // Nothing is written under the codes from the file.
+        $this->assertSame(["data/grade_attempts/{$id}.json"], $disk->files('data/grade_attempts'));
+    }
+
+    public function test_changing_the_student_code_keeps_the_imported_grades(): void
+    {
+        $id = $this->insertStudent(['student_code' => '6520500001', 'curriculum_id' => 4, 'study_plan_id' => 3, 'study_year' => 2, 'study_semester' => 1, 'system_department_id' => 10]);
+        $this->importGrades([
+            ['6520500001', '01417167', 'C', '1', 'A', '2565', 'ภาคต้น'],
+            ['6520500001', '01420111', 'C', '1', 'B+', '2565', 'ภาคต้น'],
+        ])->assertStatus(202);
+
+        // Before the files were named by id, this left the grades under the
+        // old code and regenerated an empty enrolment list.
+        app(SaveStudent::class)->update(Student::query()->findOrFail($id), ['student_code' => '6520500099']);
+
+        $disk = Storage::disk('local');
+        $this->assertSame(["data/grade_attempts/{$id}.json"], $disk->files('data/grade_attempts'));
+        $this->assertCount(2, json_decode($disk->get("data/grade_attempts/{$id}.json"), true)['grade_attempts']);
+        $this->assertGreaterThan(0, (float) DB::table('students')->where('id', $id)->value('gpax'));
+
+        $graded = array_filter(
+            $this->withToken($this->token())->getJson("/api/students/{$id}/enrollments")
+                ->assertOk()
+                ->assertJsonPath('data.student_code', '6520500099')
+                ->json('data.enrollment'),
+            fn (array $row): bool => in_array($row['grade_letter'] ?? null, ['A', 'B+'], true),
+        );
+        $this->assertCount(2, $graded);
     }
 
     public function test_teacher_cannot_import_grades(): void
