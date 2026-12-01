@@ -23,11 +23,15 @@ use OpenApi\Spec as OA;
     errors: [401, 422],
 )]
 #[ApiOperation(method: OA\HttpMethod::Post, path: '/api/students', operationId: 'createStudent', summary: 'Create a student', tags: ['Students'], requestSchema: 'StudentCreateRequest', success: 201, errors: [401, 403, 422])]
-#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/studying', operationId: 'listStudyingStudents', summary: 'List studying students for an advisor and study plan', tags: ['Students'], parameters: [
+#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/studying', operationId: 'listStudyingStudents', summary: 'List the students of an advisor and study plan with the chosen student status', tags: ['Students'], parameters: [
     new OA\Parameter\Query(name: 'teacher_id', required: true, schema: new OA\Schema(type: OA\Type::String, maxLength: 50)),
     new OA\Parameter\Query(name: 'study_plan_id', required: true, schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
+    new OA\Parameter\Query(name: 'student_status_id', required: true, schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
 ], errors: [401, 403, 422])]
-#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/studying/without-advisor', operationId: 'listStudentsWithoutAdvisor', summary: 'List studying students without an advisor', tags: ['Students'], parameters: [new OA\Parameter\Query(name: 'study_plan_id', required: true, schema: new OA\Schema(type: OA\Type::Integer, minimum: 1))], errors: [401, 403, 422])]
+#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/studying/without-advisor', operationId: 'listStudentsWithoutAdvisor', summary: 'List the students of a study plan with the chosen student status and no advisor', tags: ['Students'], parameters: [
+    new OA\Parameter\Query(name: 'study_plan_id', required: true, schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
+    new OA\Parameter\Query(name: 'student_status_id', required: true, schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
+], errors: [401, 403, 422])]
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/advisor-summary', operationId: 'getAdvisorSummary', summary: 'Get advisor dashboard summary', tags: ['Students'], parameters: [new OA\Parameter\Query(name: 'teacher_id', schema: new OA\Schema(type: OA\Type::String, maxLength: 50))], errors: [401, 403, 422])]
 #[ApiOperation(method: OA\HttpMethod::Patch, path: '/api/students/advisor', operationId: 'updateStudentAdvisor', summary: 'Assign and remove students for an advisor', tags: ['Students'], requestSchema: 'UpdateStudentAdvisorRequest', errors: [401, 403, 422])]
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/create-form-options', operationId: 'getStudentCreateFormOptions', summary: 'Get selectable values for the create-student form (admin only)', tags: ['Students'], errors: [401, 403], description: 'Returns titles, curriculums, system_departments, student_statuses, admission_channels, high_schools, and guardian_relationships in one response.')]

@@ -20,6 +20,7 @@ use App\Services\Students\StudentQueryService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Symfony\Component\HttpFoundation\Response;
 
 class StudentController extends Controller
@@ -51,11 +52,18 @@ class StudentController extends Controller
     }
 
     /**
-     * API: GET /api/students/studying?teacher_id={id}&study_plan_id={id}
+     * API: GET /api/students/studying?teacher_id={id}&study_plan_id={id}&student_status_id={id}
+     *
+     * The teacher is applied as a scope, not as the teacher_id filter: that filter
+     * also keeps only studying students, and here the status is chosen.
      */
     public function studying(ListStudyingStudentsRequest $request): JsonResponse
     {
-        $students = $this->studentQuery->list($request->validated());
+        $validated = $request->validated();
+        $students = $this->studentQuery->list(
+            Arr::except($validated, 'teacher_id'),
+            fn (Builder $query) => $query->where('teacher_id', $validated['teacher_id']),
+        );
 
         return ApiResponse::success(
             StudentListResponse::collection($students)->resolve(),
@@ -64,7 +72,7 @@ class StudentController extends Controller
     }
 
     /**
-     * API: GET /api/students/studying/without-advisor?study_plan_id={id}
+     * API: GET /api/students/studying/without-advisor?study_plan_id={id}&student_status_id={id}
      */
     public function studyingWithoutAdvisor(Request $request): JsonResponse
     {
@@ -74,11 +82,12 @@ class StudentController extends Controller
                 'integer',
                 app(ValidStudyPlan::class),
             ],
+            'student_status_id' => ['required', 'integer', 'exists:student_statuses,id'],
         ]);
 
         $students = Student::query()
             ->with('title')
-            ->studying()
+            ->where('student_status_id', $validated['student_status_id'])
             ->where('study_plan_id', $validated['study_plan_id'])
             ->whereNull('teacher_id')
             ->orderBy('student_code')

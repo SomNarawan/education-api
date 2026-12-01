@@ -16,6 +16,7 @@ class ListStudyingStudentsRequest extends FormRequest
                 'integer',
                 app(ValidStudyPlan::class),
             ],
+            'student_status_id' => ['required', 'integer', 'exists:student_statuses,id'],
         ];
     }
 }
