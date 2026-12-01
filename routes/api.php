@@ -4,7 +4,6 @@ use App\Http\Controllers\Api\AcademicCalendarController;
 use App\Http\Controllers\Api\AdmissionChannelController;
 use App\Http\Controllers\Api\AdvisorSummaryController;
 use App\Http\Controllers\Api\CurriculumCategoryController;
-use App\Http\Controllers\Api\CurriculumPlanCourseController;
 use App\Http\Controllers\Api\DataImportController;
 use App\Http\Controllers\Api\GradeCalculationController;
 use App\Http\Controllers\Api\GradeImportController;
@@ -89,7 +88,6 @@ foreach ($masterDataRoutes as $prefix => $controller) {
 }
 
 Route::get('/curriculum-categories', [CurriculumCategoryController::class, 'index']);
-Route::get('/curriculum-plan-courses', [CurriculumPlanCourseController::class, 'index']);
 
 Route::middleware('role:admin')->group(function (): void {
     Route::get('/imports', [DataImportController::class, 'index']);
@@ -145,8 +143,6 @@ Route::middleware('role:admin,teacher')->group(function (): void {
     Route::delete('/notes/{id}', [NoteController::class, 'destroy'])->whereNumber('id');
 });
 
-Route::get('/system-departments', [SystemDepartmentController::class, 'index']);
-Route::get('/system-faculties', [SystemFacultyController::class, 'index']);
 
 Route::middleware('role:admin')->group(function (): void {
     Route::get('/syncs', [SyncController::class, 'index']);

@@ -11,22 +11,6 @@ use Illuminate\Http\JsonResponse;
 class SystemFacultyController extends Controller
 {
     /**
-     * API: GET /api/system-faculties
-     */
-    public function index(): JsonResponse
-    {
-        $items = SystemFaculty::query()
-            ->orderBy('th_name')
-            ->orderBy('id')
-            ->get();
-
-        return ApiResponse::success(
-            SystemFacultyResponse::collection($items)->resolve(),
-            __('success.organization.faculties_loaded')
-        );
-    }
-
-    /**
      * API: GET /api/system-faculties/all
      */
     public function all(): JsonResponse

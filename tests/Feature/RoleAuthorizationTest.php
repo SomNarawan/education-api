@@ -173,8 +173,6 @@ class RoleAuthorizationTest extends TestCase
             ['DELETE', '/api/notes/1'],
             ['GET', '/api/titles'],
             ['GET', '/api/note-types'],
-            ['GET', '/api/system-departments'],
-            ['GET', '/api/system-faculties'],
         ] as [$method, $uri]) {
             $status = $this->withToken($token)->json($method, $uri)->getStatusCode();
 

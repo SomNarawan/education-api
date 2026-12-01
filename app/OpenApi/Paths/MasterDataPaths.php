@@ -57,12 +57,9 @@ use OpenApi\Spec as OA;
 #[ApiOperation(method: OA\HttpMethod::Patch, path: '/api/note-types/{id}/status', operationId: 'updateNoteTypeStatus', summary: 'Update note-type status', tags: ['Note Types'], requestSchema: 'StatusUpdateRequest', errors: [401, 403, 404, 422])]
 
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/curriculum-categories', operationId: 'listCurriculumCategories', summary: 'List curriculum categories for a study plan', tags: ['Curriculum'], parameters: [new OA\Parameter\Query(name: 'study_plan_id', required: true, schema: new OA\Schema(type: OA\Type::Integer, minimum: 1))], errors: [401, 422])]
-#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/curriculum-plan-courses', operationId: 'listCurriculumPlanCourses', summary: 'List courses for a curriculum study plan', tags: ['Curriculum'], parameters: [new OA\Parameter\Query(name: 'study_plan_id', required: true, schema: new OA\Schema(type: OA\Type::Integer, minimum: 1))], errors: [401, 422])]
 
-#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/system-departments', operationId: 'listSystemDepartments', summary: 'List active system departments', tags: ['Organization'])]
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/system-departments/all', operationId: 'listAllSystemDepartments', summary: 'List all system departments', tags: ['Organization'], errors: [401, 403])]
 #[ApiOperation(method: OA\HttpMethod::Post, path: '/api/system-departments/sync', operationId: 'syncSystemDepartments', summary: 'Synchronize system departments', tags: ['Organization'], errors: [401, 403, 422, 503])]
-#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/system-faculties', operationId: 'listSystemFaculties', summary: 'List active system faculties', tags: ['Organization'])]
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/system-faculties/all', operationId: 'listAllSystemFaculties', summary: 'List all system faculties', tags: ['Organization'], errors: [401, 403])]
 #[ApiOperation(method: OA\HttpMethod::Post, path: '/api/system-faculties/sync', operationId: 'syncSystemFaculties', summary: 'Synchronize system faculties', tags: ['Organization'], errors: [401, 403, 422, 503])]
 final class MasterDataPaths {}

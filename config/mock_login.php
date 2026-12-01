@@ -40,7 +40,6 @@ return [
         'GET api/me',
         'GET api/list-of-values/{type}',
         'GET api/curriculum-categories',
-        'GET api/curriculum-plan-courses',
         'GET api/students',
         'GET api/students/{id}',
         'PATCH api/students/{id}',
