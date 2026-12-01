@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\DataImportResponse;
@@ -11,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class DataImportController extends Controller
 {
@@ -49,14 +49,14 @@ class DataImportController extends Controller
             ->find($id);
 
         if ($import === null) {
-            return ApiResponse::error(__('errors.import.not_found'), HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error(__('errors.import.not_found'), Response::HTTP_NOT_FOUND);
         }
 
         $path = $import->file_result_path;
         $disk = Storage::disk('local');
 
         if (! is_string($path) || $path === '' || ! $disk->exists($path)) {
-            return ApiResponse::error(__('errors.import.result_not_found'), HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error(__('errors.import.result_not_found'), Response::HTTP_NOT_FOUND);
         }
 
         $type = $import->importType?->type ?? 'import';

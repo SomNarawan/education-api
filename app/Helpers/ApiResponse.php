@@ -2,14 +2,14 @@
 
 namespace App\Helpers;
 
-use App\Constants\HttpStatus;
+use Symfony\Component\HttpFoundation\Response;
 
 class ApiResponse
 {
     public static function success($data = null, ?string $message = null, ?int $status = null)
     {
         $message ??= __('success.default');
-        $status ??= HttpStatus::OK['code'];
+        $status ??= Response::HTTP_OK;
 
         return response()->json([
             'success' => true,
@@ -24,7 +24,7 @@ class ApiResponse
     public static function error(?string $message = null, ?int $status = null, $errors = null, ?string $code = null)
     {
         $message ??= __('errors.internal_server');
-        $status ??= HttpStatus::INTERNAL_SERVER_ERROR['code'];
+        $status ??= Response::HTTP_INTERNAL_SERVER_ERROR;
 
         $body = ['success' => false];
 

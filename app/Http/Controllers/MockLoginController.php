@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Constants\HttpStatus;
 use App\Models\Student;
 use App\Services\Auth\JwtIssuer;
 use Illuminate\Database\Eloquent\Builder;
@@ -10,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use JsonException;
+use Symfony\Component\HttpFoundation\Response;
 
 class MockLoginController extends Controller
 {
@@ -63,7 +63,7 @@ class MockLoginController extends Controller
 
         abort_unless(
             $systemTeacher,
-            HttpStatus::NOT_FOUND['code'],
+            Response::HTTP_NOT_FOUND,
             __('errors.mock_login.user_not_found', ['nontri_id' => $nontriId])
         );
 
@@ -91,7 +91,7 @@ class MockLoginController extends Controller
 
         abort_unless(
             $student,
-            HttpStatus::NOT_FOUND['code'],
+            Response::HTTP_NOT_FOUND,
             __('errors.mock_login.student_not_found', ['student_code' => $studentCode])
         );
 

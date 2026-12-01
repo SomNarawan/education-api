@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Student;
 
-use App\Constants\HttpStatus;
 use App\Constants\Status;
 use App\Contracts\CmisApi;
 use App\Helpers\ApiResponse;
@@ -11,6 +10,7 @@ use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\Response;
 
 class StudentWriteRequest extends FormRequest
 {
@@ -142,7 +142,7 @@ class StudentWriteRequest extends FormRequest
         throw new HttpResponseException(
             ApiResponse::error(
                 __('errors.student.invalid_data'),
-                HttpStatus::UNPROCESSABLE_ENTITY['code'],
+                Response::HTTP_UNPROCESSABLE_ENTITY,
                 $validator->errors()->toArray(),
             ),
         );

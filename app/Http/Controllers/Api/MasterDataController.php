@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Constants\HttpStatus;
 use App\Constants\Status;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
@@ -10,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\Response;
 
 abstract class MasterDataController extends Controller
 {
@@ -66,7 +66,7 @@ abstract class MasterDataController extends Controller
         return ApiResponse::success(
             $this->responseData($item),
             __('success.master_data.created', ['resource' => $this->resourceName()]),
-            HttpStatus::CREATED['code']
+            Response::HTTP_CREATED
         );
     }
 
@@ -169,7 +169,7 @@ abstract class MasterDataController extends Controller
     {
         return ApiResponse::error(
             __('errors.master_data.not_found.'.$this->nameField),
-            HttpStatus::NOT_FOUND['code']
+            Response::HTTP_NOT_FOUND
         );
     }
 
@@ -177,7 +177,7 @@ abstract class MasterDataController extends Controller
     {
         return ApiResponse::error(
             __('errors.common.actor_missing'),
-            HttpStatus::UNPROCESSABLE_ENTITY['code']
+            Response::HTTP_UNPROCESSABLE_ENTITY
         );
     }
 }

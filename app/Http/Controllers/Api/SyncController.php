@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Constants\HttpStatus;
 use App\Constants\Status;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
@@ -14,6 +13,7 @@ use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 class SyncController extends Controller
@@ -134,7 +134,7 @@ class SyncController extends Controller
 
             return ApiResponse::error(
                 __('errors.sync.master_data_failed'),
-                HttpStatus::INTERNAL_SERVER_ERROR['code']
+                Response::HTTP_INTERNAL_SERVER_ERROR
             );
         }
     }

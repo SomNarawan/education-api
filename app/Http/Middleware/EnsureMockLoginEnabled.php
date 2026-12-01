@@ -2,7 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use App\Constants\HttpStatus;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -24,7 +23,7 @@ class EnsureMockLoginEnabled
             ? config('mock_login.enabled')
             : config('mock_login.enabled') || config('mock_login.student_enabled');
 
-        abort_unless($enabled, HttpStatus::NOT_FOUND['code']);
+        abort_unless($enabled, Response::HTTP_NOT_FOUND);
 
         return $next($request);
     }

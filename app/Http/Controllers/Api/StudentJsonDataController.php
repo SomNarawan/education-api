@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Auth\StudentAccess;
-use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Models\Student;
@@ -12,6 +11,7 @@ use App\Services\Storage\StudentDataPaths;
 use App\Services\Students\StudentAcademicOverviewService;
 use Illuminate\Http\JsonResponse;
 use JsonException;
+use Symfony\Component\HttpFoundation\Response;
 
 class StudentJsonDataController extends Controller
 {
@@ -29,7 +29,7 @@ class StudentJsonDataController extends Controller
         $student = Student::query()->find($id);
 
         if ($student === null) {
-            return ApiResponse::error(__('errors.student.not_found'), HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error(__('errors.student.not_found'), Response::HTTP_NOT_FOUND);
         }
 
         $this->access->authorizeView($student);
@@ -39,7 +39,7 @@ class StudentJsonDataController extends Controller
         } catch (JsonException $exception) {
             return ApiResponse::error(
                 __('errors.student.academic_overview_invalid'),
-                HttpStatus::INTERNAL_SERVER_ERROR['code'],
+                Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['section' => $exception->getMessage()],
             );
         }
@@ -55,7 +55,7 @@ class StudentJsonDataController extends Controller
         $student = Student::query()->find($id);
 
         if ($student === null) {
-            return ApiResponse::error(__('errors.student.not_found'), HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error(__('errors.student.not_found'), Response::HTTP_NOT_FOUND);
         }
 
         $this->access->authorizeView($student);
@@ -65,7 +65,7 @@ class StudentJsonDataController extends Controller
         } catch (JsonException $exception) {
             return ApiResponse::error(
                 __('errors.student.unattempted_courses_invalid'),
-                HttpStatus::INTERNAL_SERVER_ERROR['code'],
+                Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['section' => $exception->getMessage()],
             );
         }
@@ -87,12 +87,12 @@ class StudentJsonDataController extends Controller
         } catch (JsonException) {
             return ApiResponse::error(
                 __('errors.student.enrollment_invalid'),
-                HttpStatus::INTERNAL_SERVER_ERROR['code']
+                Response::HTTP_INTERNAL_SERVER_ERROR
             );
         }
 
         if ($enrollment === null) {
-            return ApiResponse::error(__('errors.student.enrollment_not_found'), HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error(__('errors.student.enrollment_not_found'), Response::HTTP_NOT_FOUND);
         }
 
         return ApiResponse::success([
@@ -191,13 +191,13 @@ class StudentJsonDataController extends Controller
         } catch (JsonException $exception) {
             return ApiResponse::error(
                 __('errors.student.json_invalid'),
-                HttpStatus::INTERNAL_SERVER_ERROR['code'],
+                Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['section' => $exception->getMessage()],
             );
         }
 
         if ($loadedFiles === 0) {
-            return ApiResponse::error($notFoundMessage, HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error($notFoundMessage, Response::HTTP_NOT_FOUND);
         }
 
         $data['missing_sections'] = $missingSections;

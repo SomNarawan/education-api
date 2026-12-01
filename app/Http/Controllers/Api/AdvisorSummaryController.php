@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Auth\AuthContext;
-use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Services\Students\AdvisorSummaryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 class AdvisorSummaryController extends Controller
 {
@@ -39,13 +39,13 @@ class AdvisorSummaryController extends Controller
             if ($teacherId === null) {
                 return ApiResponse::error(
                     __('errors.auth.nontri_id_missing'),
-                    HttpStatus::FORBIDDEN['code']
+                    Response::HTTP_FORBIDDEN
                 );
             }
         } else {
             return ApiResponse::error(
                 __('errors.auth.teacher_admin_only'),
-                HttpStatus::FORBIDDEN['code']
+                Response::HTTP_FORBIDDEN
             );
         }
 

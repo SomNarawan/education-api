@@ -2,13 +2,13 @@
 
 namespace App\Auth;
 
-use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Models\Student;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Which students the caller may see and change, by the role they act as.
@@ -160,7 +160,7 @@ class StudentAccess
     {
         throw new HttpResponseException(ApiResponse::error(
             __('errors.student.forbidden'),
-            HttpStatus::FORBIDDEN['code']
+            Response::HTTP_FORBIDDEN
         ));
     }
 }

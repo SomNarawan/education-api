@@ -3,7 +3,6 @@
 namespace App\Http\Middleware;
 
 use App\Auth\AuthContext;
-use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Services\Auth\JwtVerifier;
 use App\Services\Auth\PortalSessionService;
@@ -25,17 +24,17 @@ class AuthenticateJwt
         $token = $request->bearerToken();
 
         if (! $token) {
-            return ApiResponse::error(__('errors.auth.missing_bearer_token'), HttpStatus::UNAUTHORIZED['code']);
+            return ApiResponse::error(__('errors.auth.missing_bearer_token'), Response::HTTP_UNAUTHORIZED);
         }
 
         try {
             $claims = $this->verifier->verify($token);
         } catch (InvalidArgumentException) {
-            return ApiResponse::error(__('errors.auth.invalid_token'), HttpStatus::UNAUTHORIZED['code']);
+            return ApiResponse::error(__('errors.auth.invalid_token'), Response::HTTP_UNAUTHORIZED);
         } catch (LogicException) {
             return ApiResponse::error(
                 __('errors.auth.not_configured'),
-                HttpStatus::INTERNAL_SERVER_ERROR['code']
+                Response::HTTP_INTERNAL_SERVER_ERROR
             );
         }
 
@@ -45,7 +44,7 @@ class AuthenticateJwt
             if (! $session) {
                 return ApiResponse::error(
                     __('errors.auth.portal_session_ended'),
-                    HttpStatus::UNAUTHORIZED['code'],
+                    Response::HTTP_UNAUTHORIZED,
                     code: 'PORTAL_SESSION_ENDED'
                 );
             }
@@ -60,11 +59,11 @@ class AuthenticateJwt
         } elseif (! config('mock_login.enabled')) {
             // Only mock-login issues tokens without a portal session.
             if (! config('mock_login.student_enabled') || ($claims['role'] ?? null) !== ['student']) {
-                return ApiResponse::error(__('errors.auth.portal_session_required'), HttpStatus::UNAUTHORIZED['code']);
+                return ApiResponse::error(__('errors.auth.portal_session_required'), Response::HTTP_UNAUTHORIZED);
             }
 
             if (! $this->isStudentRoute($request)) {
-                return ApiResponse::error(__('errors.auth.student_endpoint_forbidden'), HttpStatus::FORBIDDEN['code']);
+                return ApiResponse::error(__('errors.auth.student_endpoint_forbidden'), Response::HTTP_FORBIDDEN);
             }
         }
 

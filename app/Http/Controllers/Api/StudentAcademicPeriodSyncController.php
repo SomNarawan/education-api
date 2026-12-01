@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StudentAcademicPeriod\StudentAcademicPeriodSyncRequest;
@@ -10,6 +9,7 @@ use App\Http\Responses\StudentAcademicPeriodSyncResponse;
 use App\Models\StudentAcademicPeriodSync;
 use App\Services\StudentAcademicPeriods\StudentAcademicPeriodSyncService;
 use Illuminate\Http\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 class StudentAcademicPeriodSyncController extends Controller
@@ -63,7 +63,7 @@ class StudentAcademicPeriodSyncController extends Controller
 
             return ApiResponse::error(
                 __('errors.sync.student_academic_period_failed'),
-                HttpStatus::INTERNAL_SERVER_ERROR['code']
+                Response::HTTP_INTERNAL_SERVER_ERROR
             );
         }
     }

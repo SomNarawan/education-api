@@ -3,7 +3,6 @@
 namespace App\Http\Middleware;
 
 use App\Auth\AuthContext;
-use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use Closure;
 use Illuminate\Http\Request;
@@ -27,7 +26,7 @@ class EnsureRole
                 $allowedRoles === ['admin']
                     ? __('errors.auth.admin_only')
                     : __('errors.auth.role_forbidden'),
-                HttpStatus::FORBIDDEN['code']
+                Response::HTTP_FORBIDDEN
             );
         }
 

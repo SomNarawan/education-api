@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\PortalLoginRequest;
@@ -13,6 +12,7 @@ use App\Services\Auth\PortalAuthService;
 use App\Services\Auth\StaffProfileResolver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\HttpFoundation\Response;
 
 class PortalAuthController extends Controller
 {
@@ -35,7 +35,7 @@ class PortalAuthController extends Controller
         $intranet = $portal->readIntranetToken($intranetToken);
 
         if (! $intranet->isOk()) {
-            return $this->refuse($intranet, HttpStatus::UNAUTHORIZED, __('errors.auth.portal_token_invalid'));
+            return $this->refuse($intranet, Response::HTTP_UNAUTHORIZED, __('errors.auth.portal_token_invalid'));
         }
 
         $nontriId = $intranet->value['nontri_id'];
@@ -46,14 +46,14 @@ class PortalAuthController extends Controller
         }
 
         if (! $roles->isOk()) {
-            return $this->refuse($roles, HttpStatus::FORBIDDEN, __('errors.auth.portal_role_forbidden'));
+            return $this->refuse($roles, Response::HTTP_FORBIDDEN, __('errors.auth.portal_role_forbidden'));
         }
 
         // Single use, so it is spent only once nothing else can refuse the login.
         $sso = $portal->exchangeToken($request->validated('exchangeToken'));
 
         if (! $sso->isOk()) {
-            return $this->refuse($sso, HttpStatus::UNAUTHORIZED, __('errors.auth.portal_token_used'));
+            return $this->refuse($sso, Response::HTTP_UNAUTHORIZED, __('errors.auth.portal_token_used'));
         }
 
         $profile = $profiles->resolve($nontriId);
@@ -113,20 +113,20 @@ class PortalAuthController extends Controller
     /**
      * @param  array{code: int, message: string}  $status
      */
-    private function refuse(PortalAuthResult $result, array $status, string $message)
+    private function refuse(PortalAuthResult $result, int $status, string $message)
     {
         if ($result->isUnavailable()) {
             Log::warning("Portal login: central system unavailable: {$result->reason}");
 
             return ApiResponse::error(
                 __('errors.auth.portal_unavailable'),
-                HttpStatus::SERVICE_UNAVAILABLE['code'],
+                Response::HTTP_SERVICE_UNAVAILABLE,
                 code: 'PORTAL_UNAVAILABLE'
             );
         }
 
         Log::info("Portal login refused: {$result->reason}");
 
-        return ApiResponse::error($message, $status['code'], code: 'PORTAL_LOGIN_REJECTED');
+        return ApiResponse::error($message, $status, code: 'PORTAL_LOGIN_REJECTED');
     }
 }

@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\ResetStudentGradesRequest;
@@ -10,6 +9,7 @@ use App\Models\Student;
 use App\Services\Grades\StudentGradeJsonGenerator;
 use App\Services\Grades\StudentGradePlanResolver;
 use Illuminate\Http\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class StudentGradeController extends Controller
 {
@@ -38,7 +38,7 @@ class StudentGradeController extends Controller
         if ($student === null) {
             return ApiResponse::error(
                 __('errors.student.not_found'),
-                HttpStatus::NOT_FOUND['code'],
+                Response::HTTP_NOT_FOUND,
             );
         }
 
@@ -61,7 +61,7 @@ class StudentGradeController extends Controller
         if (! $this->isPreviousSemester($student, $studyYear, $semester)) {
             return ApiResponse::error(
                 __('errors.student.previous_semester_only'),
-                HttpStatus::UNPROCESSABLE_ENTITY['code'],
+                Response::HTTP_UNPROCESSABLE_ENTITY,
                 [
                     'study_year' => [__('errors.student.previous_semester_required')],
                 ],
@@ -115,7 +115,7 @@ class StudentGradeController extends Controller
         if ($resetCount === null) {
             return ApiResponse::error(
                 __('errors.student.grade_data_not_found'),
-                HttpStatus::NOT_FOUND['code'],
+                Response::HTTP_NOT_FOUND,
             );
         }
 

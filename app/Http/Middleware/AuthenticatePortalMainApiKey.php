@@ -2,7 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use App\Constants\HttpStatus;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -17,7 +16,7 @@ class AuthenticatePortalMainApiKey
         if (! $configuredKey || ! $providedKey || ! hash_equals((string) $configuredKey, (string) $providedKey)) {
             return response()->json([
                 'message' => 'Invalid or missing API key',
-            ], HttpStatus::UNAUTHORIZED['code']);
+            ], Response::HTTP_UNAUTHORIZED);
         }
 
         return $next($request);

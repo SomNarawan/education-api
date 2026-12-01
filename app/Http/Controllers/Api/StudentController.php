@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api;
 use App\Actions\Students\SaveStudent;
 use App\Actions\Students\UpdateStudentAdvisor;
 use App\Auth\StudentAccess;
-use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\ListStudentsRequest;
@@ -21,6 +20,7 @@ use App\Services\Students\StudentQueryService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 class StudentController extends Controller
 {
@@ -109,7 +109,7 @@ class StudentController extends Controller
         $student = $this->studentQuery->detail($id);
 
         if ($student === null) {
-            return ApiResponse::error(__('errors.student.not_found'), HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error(__('errors.student.not_found'), Response::HTTP_NOT_FOUND);
         }
 
         $this->access->authorizeView($student);
@@ -131,7 +131,7 @@ class StudentController extends Controller
         return ApiResponse::success(
             (new StudentDetailResponse($student))->resolve(),
             __('success.student.created'),
-            HttpStatus::CREATED['code']
+            Response::HTTP_CREATED
         );
     }
 
@@ -143,7 +143,7 @@ class StudentController extends Controller
         $student = Student::query()->find($id);
 
         if ($student === null) {
-            return ApiResponse::error(__('errors.student.not_found'), HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error(__('errors.student.not_found'), Response::HTTP_NOT_FOUND);
         }
 
         $this->access->authorizeUpdate($student);
@@ -157,7 +157,7 @@ class StudentController extends Controller
         if ($updatesGuardianPhone && $updatedBy === null) {
             return ApiResponse::error(
                 __('errors.common.actor_missing'),
-                HttpStatus::UNPROCESSABLE_ENTITY['code']
+                Response::HTTP_UNPROCESSABLE_ENTITY
             );
         }
 
@@ -178,7 +178,7 @@ class StudentController extends Controller
         $student = Student::query()->find($id);
 
         if ($student === null) {
-            return ApiResponse::error(__('errors.student.not_found'), HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error(__('errors.student.not_found'), Response::HTTP_NOT_FOUND);
         }
 
         $student->delete();

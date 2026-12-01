@@ -3,9 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Auth\AuthContext;
-use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
+use Symfony\Component\HttpFoundation\Response;
 
 class MeController extends Controller
 {
@@ -26,6 +26,6 @@ class MeController extends Controller
             'study_plan_id' => $claims['study_plan_id'] ?? null,
             'iat' => isset($claims['iat']) ? (int) $claims['iat'] : null,
             'exp' => isset($claims['exp']) ? (int) $claims['exp'] : null,
-        ], __('success.user.loaded'), HttpStatus::OK['code']);
+        ], __('success.user.loaded'), Response::HTTP_OK);
     }
 }

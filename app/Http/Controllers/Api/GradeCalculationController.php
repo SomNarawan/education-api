@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api;
 
 use App\Auth\AuthContext;
 use App\Auth\StudentAccess;
-use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\GradeCalculation\ListGradeCalculationsRequest;
@@ -14,6 +13,7 @@ use App\Services\GradeCalculations\GradeCalculationService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 class GradeCalculationController extends Controller
 {
@@ -67,20 +67,20 @@ class GradeCalculationController extends Controller
         if ($studentCode === null) {
             return ApiResponse::error(
                 __('errors.grade_calculation.student_only'),
-                HttpStatus::FORBIDDEN['code']
+                Response::HTTP_FORBIDDEN
             );
         }
 
         $student = Student::query()->where('student_code', $studentCode)->first();
 
         if ($student === null) {
-            return ApiResponse::error(__('errors.student.not_found'), HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error(__('errors.student.not_found'), Response::HTTP_NOT_FOUND);
         }
 
         return ApiResponse::success(
             $service->store($student, $request->validated()),
             __('success.grade_calculation.saved'),
-            HttpStatus::CREATED['code']
+            Response::HTTP_CREATED
         );
     }
 
@@ -112,7 +112,7 @@ class GradeCalculationController extends Controller
         ])) {
             throw new HttpResponseException(ApiResponse::error(
                 __('errors.grade_calculation.role_forbidden'),
-                HttpStatus::FORBIDDEN['code']
+                Response::HTTP_FORBIDDEN
             ));
         }
     }
@@ -122,7 +122,7 @@ class GradeCalculationController extends Controller
         if ($this->studentCode($request) === null && ! $request->filled('student_id')) {
             throw new HttpResponseException(ApiResponse::error(
                 __('errors.grade_calculation.student_required'),
-                HttpStatus::UNPROCESSABLE_ENTITY['code']
+                Response::HTTP_UNPROCESSABLE_ENTITY
             ));
         }
     }
