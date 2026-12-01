@@ -24,6 +24,7 @@ class MeController extends Controller
             'department_id' => $claims['department_id'] ?? null,
             'faculty_id' => $claims['faculty_id'] ?? null,
             'study_plan_id' => $claims['study_plan_id'] ?? null,
+            'student_id' => $auth->studentId,
             'iat' => isset($claims['iat']) ? (int) $claims['iat'] : null,
             'exp' => isset($claims['exp']) ? (int) $claims['exp'] : null,
         ], __('success.user.loaded'), Response::HTTP_OK);

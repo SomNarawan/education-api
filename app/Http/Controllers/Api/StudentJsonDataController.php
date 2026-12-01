@@ -9,6 +9,7 @@ use App\Models\Student;
 use App\Services\Storage\LocalJsonFileStore;
 use App\Services\Storage\StudentDataPaths;
 use App\Services\Students\StudentAcademicOverviewService;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use JsonException;
 use Symfony\Component\HttpFoundation\Response;
@@ -26,13 +27,7 @@ class StudentJsonDataController extends Controller
      */
     public function academicOverview(int $id): JsonResponse
     {
-        $student = Student::query()->find($id);
-
-        if ($student === null) {
-            return ApiResponse::error(__('errors.student.not_found'), Response::HTTP_NOT_FOUND);
-        }
-
-        $this->access->authorizeView($student);
+        $student = $this->visibleStudent($id);
 
         try {
             $data = $this->academicOverview->get($student);
@@ -52,13 +47,7 @@ class StudentJsonDataController extends Controller
      */
     public function unattemptedCourses(int $id): JsonResponse
     {
-        $student = Student::query()->find($id);
-
-        if ($student === null) {
-            return ApiResponse::error(__('errors.student.not_found'), Response::HTTP_NOT_FOUND);
-        }
-
-        $this->access->authorizeView($student);
+        $student = $this->visibleStudent($id);
 
         try {
             $data = $this->academicOverview->unattemptedCourses($student);
@@ -74,11 +63,12 @@ class StudentJsonDataController extends Controller
     }
 
     /**
-     * API: GET /api/students/{studentCode}/enrollments
+     * API: GET /api/students/{id}/enrollments
      */
-    public function enrollments(string $studentCode): JsonResponse
+    public function enrollments(int $id): JsonResponse
     {
-        $this->access->authorizeViewByCode($studentCode);
+        // The data files are named by student code.
+        $studentCode = $this->visibleStudent($id)->student_code;
 
         $path = StudentDataPaths::enrollments($studentCode);
 
@@ -102,11 +92,12 @@ class StudentJsonDataController extends Controller
     }
 
     /**
-     * API: GET /api/students/{studentCode}/enrollment-statuses
+     * API: GET /api/students/{id}/enrollment-statuses
      */
-    public function enrollmentStatuses(string $studentCode): JsonResponse
+    public function enrollmentStatuses(int $id): JsonResponse
     {
-        $this->access->authorizeViewByCode($studentCode);
+        // The data files are named by student code.
+        $studentCode = $this->visibleStudent($id)->student_code;
 
         return $this->loadBundle(
             $studentCode,
@@ -121,11 +112,12 @@ class StudentJsonDataController extends Controller
     }
 
     /**
-     * API: GET /api/students/{studentCode}/performance-summary
+     * API: GET /api/students/{id}/performance-summary
      */
-    public function performanceSummary(string $studentCode): JsonResponse
+    public function performanceSummary(int $id): JsonResponse
     {
-        $this->access->authorizeViewByCode($studentCode);
+        // The data files are named by student code.
+        $studentCode = $this->visibleStudent($id)->student_code;
 
         $groupFiles = array_values(array_filter(
             $this->jsonFiles->files(StudentDataPaths::GRAPH_BY_GROUP_DIRECTORY),
@@ -148,6 +140,26 @@ class StudentJsonDataController extends Controller
             __('errors.student.graph_not_found'),
             __('success.student.graph_loaded'),
         );
+    }
+
+    /**
+     * The student, after checking the caller may see them.
+     *
+     * @throws HttpResponseException 404 when there is no such student, 403 when hidden
+     */
+    private function visibleStudent(int $id): Student
+    {
+        $student = Student::query()->find($id);
+
+        if ($student === null) {
+            throw new HttpResponseException(
+                ApiResponse::error(__('errors.student.not_found'), Response::HTTP_NOT_FOUND)
+            );
+        }
+
+        $this->access->authorizeView($student);
+
+        return $student;
     }
 
     /**

@@ -110,12 +110,12 @@ Route::prefix('students')->group(function (): void {
         ->whereNumber('id');
     Route::get('/{id}/unattempted-courses', [StudentJsonDataController::class, 'unattemptedCourses'])
         ->whereNumber('id');
-    Route::get('/{studentCode}/enrollments', [StudentJsonDataController::class, 'enrollments'])
-        ->whereNumber('studentCode');
-    Route::get('/{studentCode}/enrollment-statuses', [StudentJsonDataController::class, 'enrollmentStatuses'])
-        ->whereNumber('studentCode');
-    Route::get('/{studentCode}/performance-summary', [StudentJsonDataController::class, 'performanceSummary'])
-        ->whereNumber('studentCode');
+    Route::get('/{id}/enrollments', [StudentJsonDataController::class, 'enrollments'])
+        ->whereNumber('id');
+    Route::get('/{id}/enrollment-statuses', [StudentJsonDataController::class, 'enrollmentStatuses'])
+        ->whereNumber('id');
+    Route::get('/{id}/performance-summary', [StudentJsonDataController::class, 'performanceSummary'])
+        ->whereNumber('id');
 
     Route::get('/{id}', [StudentController::class, 'show'])->whereNumber('id');
 
@@ -131,8 +131,8 @@ Route::prefix('students')->group(function (): void {
         Route::patch('/advisor', [StudentController::class, 'updateAdvisor']);
         Route::get('/import/template', [StudentImportController::class, 'downloadTemplate']);
         Route::post('/import', StudentImportController::class);
-        Route::delete('/{studentCode}/grades', [StudentGradeController::class, 'reset'])
-            ->whereNumber('studentCode');
+        Route::delete('/{id}/grades', [StudentGradeController::class, 'reset'])
+            ->whereNumber('id');
         Route::post('/', [StudentController::class, 'store']);
         Route::delete('/{id}', [StudentController::class, 'destroy'])->whereNumber('id');
     });

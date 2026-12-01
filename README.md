@@ -55,7 +55,7 @@ flowchart LR
 - เมื่อสร้างนิสิต ระบบจะสร้าง `data/enrollments/{studentCode}.json` จากแผนการเรียนทันที แม้ยังไม่มีผลการเรียน
 - นำเข้าเกรดจาก Excel ผ่าน queue และสร้างไฟล์ JSON สำหรับการลงทะเบียน วิชาที่ผ่าน/ไม่ผ่าน/เกินแผน และกราฟสรุป
 - เก็บ `source_import_id` ระดับไฟล์ใน `data/grade_attempts/{studentCode}.json` เพื่ออ้างถึงงานนำเข้าล่าสุด
-- รองรับการล้างผลการเรียนทั้งหมดหรือเฉพาะภาคการศึกษาก่อนหน้าผ่าน `DELETE /api/students/{studentCode}/grades`
+- รองรับการล้างผลการเรียนทั้งหมดหรือเฉพาะภาคการศึกษาก่อนหน้าผ่าน `DELETE /api/students/{id}/grades`
 
 ### Master data และระบบภายนอก
 
@@ -309,8 +309,8 @@ php artisan route:list --path=api --except-vendor
 | Students | `/api/students` | ค้นหา ดู เพิ่ม แก้ไข และ soft delete นิสิต |
 | Student advisor | `GET /api/students/studying`, `GET /api/students/studying/without-advisor`, `PATCH /api/students/advisor` | รายชื่อนิสิตและการมอบหมายอาจารย์ |
 | Academic data | `GET /api/students/{id}/academic-overview`, `GET /api/students/{id}/unattempted-courses` | รวมข้อมูลเกรด แผน และรายวิชาที่ยังไม่เคยลง |
-| JSON data | `GET /api/students/{studentCode}/enrollments`, `/enrollment-statuses`, `/performance-summary` | อ่านผลลัพธ์ JSON รายคน |
-| Grade reset | `DELETE /api/students/{studentCode}/grades` | ล้างเกรดทั้งหมดหรือภาคก่อนหน้า |
+| JSON data | `GET /api/students/{id}/enrollments`, `/enrollment-statuses`, `/performance-summary` | อ่านผลลัพธ์ JSON รายคน |
+| Grade reset | `DELETE /api/students/{id}/grades` | ล้างเกรดทั้งหมดหรือภาคก่อนหน้า |
 | Grade calculation history | `GET /api/grade-calculations`, `POST /api/grade-calculations` | ดูประวัติทุก role และบันทึกผลจาก role student |
 | Student import | `GET /api/students/import/template?curriculum_id={id}`, `POST /api/students/import` | ดาวน์โหลด template ตามหลักสูตรและ import นิสิตแบบ synchronous |
 | Grade import | `GET /api/grades/import/template`, `POST /api/grades/import` | ดาวน์โหลด template และส่งงาน import เกรดเข้า queue |

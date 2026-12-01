@@ -19,14 +19,14 @@ class StudentGradeController extends Controller
     ) {}
 
     /**
-     * API: DELETE /api/students/{studentCode}/grades
+     * API: DELETE /api/students/{id}/grades
      */
     public function reset(
         ResetStudentGradesRequest $request,
-        string $studentCode,
+        int $id,
     ): JsonResponse {
         $student = Student::query()
-            ->where('student_code', $studentCode)
+            ->whereKey($id)
             ->first([
                 'student_code',
                 'curriculum_id',
@@ -42,6 +42,8 @@ class StudentGradeController extends Controller
             );
         }
 
+        // The grade files are named by student code.
+        $studentCode = $student->student_code;
         $validated = $request->validated();
         $scope = $validated['scope'];
 

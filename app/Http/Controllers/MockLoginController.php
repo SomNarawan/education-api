@@ -99,6 +99,8 @@ class MockLoginController extends Controller
 
         return $this->redirectWithToken($issuer, [
             'nontri_id' => $studentData['student_code'],
+            // The student's own record: /api/students/{id} routes take this id.
+            'student_id' => $student->id,
             'name' => $studentData['full_name_th'],
             'role' => ['student'],
             'current_role' => 'student',

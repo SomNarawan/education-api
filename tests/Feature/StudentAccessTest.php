@@ -8,6 +8,7 @@ use App\Models\Student;
 use App\Services\Auth\JwtIssuer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\BuildsSchoolRecords;
 use Tests\TestCase;
 
@@ -82,7 +83,7 @@ class StudentAccessTest extends TestCase
 
         foreach (['enrollments', 'enrollment-statuses', 'performance-summary'] as $path) {
             $this->withToken($token)
-                ->getJson("/api/students/6500000001/{$path}")
+                ->getJson("/api/students/1/{$path}")
                 ->assertForbidden();
         }
     }
@@ -91,8 +92,34 @@ class StudentAccessTest extends TestCase
     {
         $token = $this->token(['role' => ['teacher'], 'nontri_id' => 't', 'faculty_id' => 1]);
 
-        $this->withToken($token)->getJson('/api/students/6500000004/enrollments')->assertForbidden();
-        $this->withToken($token)->getJson('/api/students/9999999999/enrollments')->assertForbidden();
+        $this->withToken($token)->getJson('/api/students/4/enrollments')->assertForbidden();
+        $this->withToken($token)->getJson('/api/students/999/enrollments')->assertNotFound();
+    }
+
+    public function test_student_reads_own_files_by_id(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('data/enrollments/6500000002.json', '[{"course_code":"01417167"}]');
+
+        $this->withToken($this->token(['role' => ['student'], 'nontri_id' => '6500000002', 'student_id' => 2]))
+            ->getJson('/api/students/2/enrollments')
+            ->assertOk()
+            ->assertJsonPath('data.student_code', '6500000002')
+            ->assertJsonPath('data.enrollment.0.course_code', '01417167');
+    }
+
+    public function test_student_token_and_me_carry_the_students_id(): void
+    {
+        config(['mock_login.student_enabled' => true, 'mock_login.student_frontend_url' => 'http://web.test']);
+
+        $location = $this->get('/api/mock-login/student/6500000002')->assertRedirect()->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        $this->withToken($query['token'])
+            ->getJson('/api/me')
+            ->assertOk()
+            ->assertJsonPath('data.nontri_id', '6500000002')
+            ->assertJsonPath('data.student_id', 2);
     }
 
     public function test_student_cannot_update_another_student(): void

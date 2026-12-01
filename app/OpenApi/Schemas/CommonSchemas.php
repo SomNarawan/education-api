@@ -76,6 +76,7 @@ use OpenApi\Spec as OA;
         new OA\Property(property: 'department_id', schema: new OA\Schema(type: [OA\Type::Integer, OA\Type::Null])),
         new OA\Property(property: 'faculty_id', schema: new OA\Schema(type: [OA\Type::Integer, OA\Type::Null])),
         new OA\Property(property: 'study_plan_id', schema: new OA\Schema(type: [OA\Type::Integer, OA\Type::Null])),
+        new OA\Property(property: 'student_id', schema: new OA\Schema(type: [OA\Type::Integer, OA\Type::Null], description: 'The student\'s own id for /api/students/{id}; null for staff')),
         new OA\Property(property: 'iat', schema: new OA\Schema(type: [OA\Type::Integer, OA\Type::Null], format: OA\Format::Int64)),
         new OA\Property(property: 'exp', schema: new OA\Schema(type: [OA\Type::Integer, OA\Type::Null], format: OA\Format::Int64)),
     ],

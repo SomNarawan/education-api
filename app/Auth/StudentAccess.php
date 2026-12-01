@@ -116,32 +116,6 @@ class StudentAccess
     }
 
     /**
-     * For routes keyed by student code. An admin may read data for a code with
-     * no student row (imported files can exist first); anyone else needs the
-     * row to check access against.
-     */
-    public function authorizeViewByCode(string $studentCode): void
-    {
-        if ($this->auth()->isAdmin()) {
-            return;
-        }
-
-        if ($this->auth()->isStudent()) {
-            if ($this->auth()->studentCode() !== $studentCode) {
-                $this->deny();
-            }
-
-            return;
-        }
-
-        $student = Student::query()->where('student_code', $studentCode)->first();
-
-        if ($student === null || ! $this->canView($student)) {
-            $this->deny();
-        }
-    }
-
-    /**
      * Read straight from the table: SystemDepartment hides inactive
      * departments, and a department being closed must not hide its students
      * from the faculty's teachers.
