@@ -173,7 +173,7 @@ class ListOfValueService
     {
         return collect($this->cmisApi->getCurriculums())
             ->filter(fn (mixed $curriculum): bool => is_array($curriculum)
-                && ($curriculum['status'] ?? null) === 'published'
+                && in_array($curriculum['status'] ?? null, ['published', 'archived'], true)
                 && (int) ($curriculum['id'] ?? 0) > 0
                 && is_string($curriculum['code'] ?? null)
                 && trim($curriculum['code']) !== '')
