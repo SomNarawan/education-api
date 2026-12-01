@@ -9,26 +9,25 @@ use App\Models\Student;
 use App\Services\ListOfValues\ListOfValueService;
 use App\Services\Students\StudentImportService;
 use App\Services\StudyPlans\StudentStudyPlanService;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Shuchkin\SimpleXLSX;
 use Shuchkin\SimpleXLSXGen;
+use Tests\Concerns\BuildsSchoolRecords;
 use Tests\TestCase;
 
 class StudentImportAdvisorTest extends TestCase
 {
+    use BuildsSchoolRecords;
     use RefreshDatabase;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->createImportTables();
-        $this->seedMasterData();
+        $this->seedImportData();
         Storage::fake('local');
     }
 
@@ -108,7 +107,7 @@ class StudentImportAdvisorTest extends TestCase
     public function test_mixed_file_result_matches_the_recorded_snapshot(): void
     {
         $this->travelTo('2026-11-29 12:00:00');
-        DB::table('students')->insert(['id' => 7, 'student_code' => '6600000002', 'created_at' => now(), 'updated_at' => now()]);
+        $this->insertStudent(['id' => 7, 'student_code' => '6600000002', 'system_department_id' => 10]);
         $saved = [];
         $saveStudent = $this->mock(SaveStudent::class);
         $saveStudent->shouldReceive('createFromImport')
@@ -219,68 +218,24 @@ class StudentImportAdvisorTest extends TestCase
         );
     }
 
-    private function createImportTables(): void
+    /**
+     * The ids the mocked list of values returns must exist: title 1, admission
+     * channel 2, student status 5 and department 10.
+     */
+    private function seedImportData(): void
     {
-        Schema::create('import_types', function (Blueprint $table): void {
-            $table->id();
-            $table->string('type');
-            $table->string('status');
-            $table->string('created_by')->nullable();
-            $table->string('updated_by')->nullable();
-            $table->timestamps();
-        });
-        Schema::create('imports', function (Blueprint $table): void {
-            $table->id();
-            $table->unsignedBigInteger('import_type_id');
-            $table->unsignedBigInteger('curriculum_id')->nullable();
-            $table->string('curriculum_code')->nullable();
-            $table->unsignedBigInteger('curriculum_plan_id')->nullable();
-            $table->string('curriculum_plan_name_th')->nullable();
-            $table->string('file_name');
-            $table->string('file_result_path')->nullable();
-            $table->unsignedInteger('total_count')->nullable();
-            $table->unsignedInteger('success_count')->nullable();
-            $table->unsignedInteger('failed_count')->nullable();
-            $table->string('status');
-            $table->text('error_message')->nullable();
-            $table->string('imported_by')->nullable();
-            $table->dateTime('started_at')->nullable();
-            $table->dateTime('completed_at')->nullable();
-        });
-        Schema::create('students', function (Blueprint $table): void {
-            $table->id();
-            $table->string('student_code')->unique();
-            $table->string('student_id_card')->nullable()->unique();
-            $table->timestamps();
-            $table->softDeletes();
-        });
-        Schema::create('system_departments', function (Blueprint $table): void {
-            $table->id();
-            $table->string('status');
-        });
-
-        foreach (['titles', 'admission_channels', 'high_schools', 'relationships', 'student_statuses'] as $tableName) {
-            Schema::create($tableName, function (Blueprint $table): void {
-                $table->id();
-            });
-        }
-    }
-
-    private function seedMasterData(): void
-    {
+        $this->seedMasterData();
         DB::table('import_types')->insert([
             'id' => 1,
             'type' => 'student',
             'status' => Status::ACTIVE,
-            'created_at' => now(),
-            'updated_at' => now(),
+            ...$this->auditColumns(),
         ]);
-        DB::table('system_departments')->insert([
-            'id' => 10,
-            'status' => Status::ACTIVE,
+        DB::table('student_statuses')->insert([
+            'id' => 5,
+            'status_name' => 'สถานะทดสอบ',
+            ...$this->auditColumns(),
         ]);
-        DB::table('titles')->insert(['id' => 1]);
-        DB::table('admission_channels')->insert(['id' => 2]);
-        DB::table('student_statuses')->insert(['id' => 5]);
+        $this->insertDepartment(10);
     }
 }

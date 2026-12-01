@@ -34,6 +34,8 @@ class StudentGradeJsonGeneratorSnapshotTest extends TestCase
 
         Storage::fake('local');
 
+        // A trimmed students table rather than the migrations: the snapshot
+        // records this table's rows as they were before the generator split.
         Schema::create('students', function (Blueprint $table) {
             $table->id();
             $table->string('student_code');

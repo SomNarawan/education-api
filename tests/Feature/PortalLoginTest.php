@@ -7,18 +7,18 @@ use App\Services\Auth\JwtIssuer;
 use App\Services\Auth\JwtVerifier;
 use App\Services\External\PersonnelApiService;
 use Closure;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\BuildsSchoolRecords;
 use Tests\TestCase;
 
 class PortalLoginTest extends TestCase
 {
+    use BuildsSchoolRecords;
     use RefreshDatabase;
 
     private const MAIN_API = 'https://portal.test/api';
@@ -424,19 +424,7 @@ class PortalLoginTest extends TestCase
 
     private function systemDepartments(): void
     {
-        Schema::create('system_departments', function (Blueprint $table) {
-            $table->id();
-            $table->string('th_name');
-            $table->unsignedBigInteger('system_faculty_id')->nullable();
-            $table->string('status');
-            $table->timestamps();
-        });
-        DB::table('system_departments')->insert([
-            'id' => 7,
-            'th_name' => 'ภาควิชาวิศวกรรมคอมพิวเตอร์',
-            'system_faculty_id' => 3,
-            'status' => 'active',
-        ]);
+        $this->insertDepartment(7, 3, ['th_name' => 'ภาควิชาวิศวกรรมคอมพิวเตอร์']);
     }
 
     private function login(string $role, ?string $intranetToken = null)

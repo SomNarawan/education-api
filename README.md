@@ -32,7 +32,7 @@ flowchart LR
 
 ประเด็นสำคัญของสถาปัตยกรรม:
 
-- ตารางข้อมูลหลักไม่ได้ถูกสร้างครบจาก migration ใน repository นี้ แต่คาดว่าจะมาจาก SQL dump หรือฐานข้อมูลที่ทีมจัดเตรียม
+- โครงสร้างทุกตารางอยู่ใน `database/migrations` และข้อมูลตั้งต้น (จังหวัด/อำเภอ/ตำบล, master data) อยู่ใน `database/seeders`
 - Staff เข้าสู่ระบบด้วย KU All Login ผ่าน ENG Main แล้ว API นี้ออก JWT ของตัวเอง (HMAC) และตรวจสอบด้วย middleware ที่เขียนเอง token ของ portal เก็บเข้ารหัสไว้ฝั่ง server เท่านั้น
 - ข้อมูลเกรดและแผนการเรียนถูกสร้างเป็น JSON แยกรายรหัสนิสิต ไม่ได้เก็บรายละเอียดรายวิชาทั้งหมดในฐานข้อมูล
 - การสร้างหรือเปลี่ยนแผนการเรียนของนิสิตจะดึงข้อมูลจาก CMIS บันทึก snapshot และคำนวณไฟล์ผลการเรียนใหม่
@@ -156,12 +156,24 @@ composer run dev
 
 ## Database setup
 
-โฟลเดอร์ `database/migrations` มีตารางพื้นฐานจาก Laravel แต่ยังไม่มี migration สำหรับตารางโดเมนหลักเดิม ดังนั้น:
+`database/migrations` สร้างทุกตาราง และ `database/seeders` ใส่ข้อมูลตั้งต้น
 
-1. ขอ SQL dump ของ `education_dss` หรือสิทธิ์เข้าถึงฐานข้อมูลจากทีม
-2. Import schema/data แล้วตั้งค่า `DB_*` ใน `.env`
-3. อย่ารัน `php artisan migrate` กับฐานข้อมูลที่ใช้งานร่วมกันโดยไม่ตรวจ migration และยืนยันกับผู้ดูแลฐานข้อมูลก่อน
-4. Portal login ต้องมีตาราง `auth_sessions` จาก migration — `docker compose` บนเครื่อง dev ไม่รัน migrate ให้เอง จึงต้องรัน `docker compose exec -u www-data backend php artisan migrate --force` หนึ่งครั้งหลัง pull (ไม่งั้น login จะตอบ 500 `Table 'auth_sessions' doesn't exist`)
+ฐานข้อมูลใหม่:
+
+```bash
+php artisan migrate --seed
+```
+
+ฐานข้อมูลเดิมที่สร้างจาก SQL dump: รัน `php artisan migrate --force` ได้เลย migration ของตารางที่มีอยู่แล้วจะข้ามไปโดยไม่แก้อะไร มีเพียง `2026_11_29_000000_fix_student_indexes_and_note_student_key` ที่ลบ index ซ้ำบน `students.teacher_id` และเพิ่ม foreign key จาก `notes.student_id` ไป `students` (ถ้ามีบันทึกที่ชี้ไปหานิสิตที่ไม่มีอยู่ migration จะหยุดและแจ้งจำนวนก่อน)
+
+ข้อมูลตั้งต้น `php artisan db:seed --force` รันซ้ำได้ทุกเมื่อ:
+
+- `ReferenceDataSeeder` จังหวัด อำเภอ ตำบล (`database/data/*.csv`) `sync_types` และ `import_types` — ถ้าแถวหายหรือถูกแก้จะถูกเติม/แก้กลับให้ตรงต้นฉบับ
+- `MasterDataSeeder` คำนำหน้า ช่องทางรับเข้า ประเภทบันทึก ความสัมพันธ์ สถานภาพนิสิต — เพิ่มเฉพาะแถวที่ยังไม่มี ไม่ทับค่าที่ admin แก้ไว้
+
+แก้โครงสร้างตารางด้วย migration ใหม่เสมอ ไม่แก้ในฐานข้อมูลตรง ๆ เพื่อให้ทุก environment ตรงกัน
+
+Portal login ต้องมีตาราง `auth_sessions` — `docker compose` บนเครื่อง dev ไม่รัน migrate ให้เอง จึงต้องรัน `docker compose exec -u www-data backend php artisan migrate --force` หนึ่งครั้งหลัง pull
 
 ตารางที่ model ปัจจุบันใช้งาน ได้แก่:
 
@@ -401,7 +413,8 @@ app/
     └── StudyPlans/          # ดึง/เก็บ snapshot แผนการเรียน
 
 config/                      # JWT, CMIS, CORS, health, mock login ฯลฯ
-database/migrations/         # migration พื้นฐานของ Laravel เท่านั้น
+database/migrations/         # โครงสร้างทุกตาราง
+database/seeders/            # ข้อมูลตั้งต้น (ข้อมูลที่อยู่ใน database/data/*.csv)
 docs/                        # เอกสาร integration เพิ่มเติม
 resources/templates/         # Excel templates
 resources/mocks/             # mock users สำหรับ development

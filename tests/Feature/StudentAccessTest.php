@@ -6,13 +6,16 @@ use App\Auth\AuthContext;
 use App\Auth\StudentAccess;
 use App\Models\Student;
 use App\Services\Auth\JwtIssuer;
-use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Tests\Concerns\BuildsSchoolRecords;
 use Tests\TestCase;
 
 class StudentAccessTest extends TestCase
 {
+    use BuildsSchoolRecords;
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -24,41 +27,17 @@ class StudentAccessTest extends TestCase
             'mock_login.student_enabled' => false,
         ]);
 
-        Schema::create('system_departments', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('system_faculty_id');
-        });
-        Schema::create('students', function (Blueprint $table) {
-            $table->id();
-            $table->string('student_code');
-            $table->string('teacher_id')->nullable();
-            $table->unsignedBigInteger('system_department_id');
-            $table->timestamps();
-            $table->softDeletes();
-        });
-        Schema::create('notes', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('student_id');
-            $table->unsignedBigInteger('note_type_id');
-            $table->string('remark')->nullable();
-            $table->string('created_by');
-            $table->string('deleted_by')->nullable();
-            $table->timestamp('created_at')->nullable();
-            $table->softDeletes();
-        });
+        $this->seedMasterData();
 
-        // Faculty 1: departments 10 and 11. Faculty 2: department 20.
-        DB::table('system_departments')->insert([
-            ['id' => 10, 'system_faculty_id' => 1],
-            ['id' => 11, 'system_faculty_id' => 1],
-            ['id' => 20, 'system_faculty_id' => 2],
-        ]);
-        DB::table('students')->insert([
-            ['id' => 1, 'student_code' => '6500000001', 'teacher_id' => 'advisor', 'system_department_id' => 10],
-            ['id' => 2, 'student_code' => '6500000002', 'teacher_id' => null, 'system_department_id' => 11],
-            ['id' => 3, 'student_code' => '6500000003', 'teacher_id' => 'advisor', 'system_department_id' => 20],
-            ['id' => 4, 'student_code' => '6500000004', 'teacher_id' => null, 'system_department_id' => 20],
-        ]);
+        // Faculty 1: departments 10 and 11. Faculty 2: department 20, inactive:
+        // a closed department must not hide its students.
+        $this->insertDepartment(10, 1);
+        $this->insertDepartment(11, 1);
+        $this->insertDepartment(20, 2, ['status' => 'inactive']);
+        $this->insertStudent(['id' => 1, 'student_code' => '6500000001', 'teacher_id' => 'advisor', 'system_department_id' => 10]);
+        $this->insertStudent(['id' => 2, 'student_code' => '6500000002', 'teacher_id' => null, 'system_department_id' => 11]);
+        $this->insertStudent(['id' => 3, 'student_code' => '6500000003', 'teacher_id' => 'advisor', 'system_department_id' => 20]);
+        $this->insertStudent(['id' => 4, 'student_code' => '6500000004', 'teacher_id' => null, 'system_department_id' => 20]);
     }
 
     public function test_admin_sees_every_student(): void
@@ -140,7 +119,7 @@ class StudentAccessTest extends TestCase
     public function test_only_the_author_or_an_admin_deletes_a_note(): void
     {
         DB::table('notes')->insert([
-            'id' => 1, 'student_id' => 1, 'note_type_id' => 1, 'created_by' => 'author',
+            'id' => 1, 'student_id' => 1, 'note_type_id' => 1, 'created_by' => 'author', 'created_at' => now(),
         ]);
 
         $this->withToken($this->token(['role' => ['teacher'], 'nontri_id' => 'someone-else', 'faculty_id' => 1]))

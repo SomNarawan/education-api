@@ -4,15 +4,17 @@ namespace Tests\Feature;
 
 use App\Services\Auth\JwtIssuer;
 use App\Services\Grades\StudentGradeJsonGenerator;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\BuildsSchoolRecords;
 use Tests\TestCase;
 
 class AdvisorSummaryTest extends TestCase
 {
+    use BuildsSchoolRecords {
+        insertStudent as insertSchoolStudent;
+    }
     use RefreshDatabase;
 
     private const URL = 'http://localhost/api/students/advisor-summary';
@@ -31,41 +33,7 @@ class AdvisorSummaryTest extends TestCase
             'mock_login.student_enabled' => true,
         ]);
 
-        Schema::create('student_statuses', function (Blueprint $table) {
-            $table->id();
-            $table->string('status_name');
-        });
-        Schema::create('titles', function (Blueprint $table) {
-            $table->id();
-            $table->string('title_abbr_th');
-        });
-        DB::table('titles')->insert(['id' => 1, 'title_abbr_th' => 'นาย']);
-        Schema::create('students', function (Blueprint $table) {
-            $table->id();
-            $table->string('student_code');
-            $table->integer('title_id')->nullable();
-            $table->string('first_name_th')->nullable();
-            $table->string('last_name_th')->nullable();
-            $table->integer('study_plan_id')->nullable();
-            $table->string('teacher_id')->nullable();
-            $table->string('teacher_full_name')->nullable();
-            $table->unsignedBigInteger('student_status_id');
-            $table->unsignedSmallInteger('entry_year');
-            $table->unsignedSmallInteger('study_year')->nullable();
-            $table->decimal('gpax', 3, 2)->nullable();
-            $table->decimal('gpa', 3, 2)->nullable();
-            $table->integer('passed_credits')->nullable();
-            $table->integer('not_passed_credits')->nullable();
-            $table->integer('overed_credits')->nullable();
-            $table->timestamps();
-            $table->softDeletes();
-        });
-
-        DB::table('student_statuses')->insert([
-            ['id' => 1, 'status_name' => 'กำลังศึกษา'],
-            ['id' => 2, 'status_name' => 'จบการศึกษา'],
-            ['id' => 3, 'status_name' => 'พ้นสภาพนิสิต'],
-        ]);
+        $this->seedMasterData();
 
         $this->insertStudent('1', 'fengone', 'อาจารย์หนึ่ง', 1, 2022, 3.25, 1);
         $this->insertStudent('2', 'fengone', 'อาจารย์หนึ่ง', 1, 2022, 3.24, 1);
@@ -80,7 +48,7 @@ class AdvisorSummaryTest extends TestCase
         $this->insertStudent('11', 'fengtwo', 'อาจารย์สอง', 1, 2022, 3.50);
         $this->insertStudent('12', 'fengtwo', 'อาจารย์สอง', 2, 2020, 3.00);
         $this->insertStudent('13', null, null, 1, 2022, 3.00);
-        DB::table('students')->insert([
+        $this->insertSchoolStudent([
             'student_code' => '14', 'teacher_id' => 'fengone', 'teacher_full_name' => 'อาจารย์หนึ่ง',
             'student_status_id' => 1, 'entry_year' => 2022, 'gpax' => 3.80, 'deleted_at' => now(),
         ]);
@@ -396,7 +364,7 @@ class AdvisorSummaryTest extends TestCase
 
     public function test_a_student_code_that_is_not_digits_is_never_read_as_a_path(): void
     {
-        DB::table('students')->insert([
+        $this->insertSchoolStudent([
             'student_code' => '../1', 'teacher_id' => 'fengthree', 'teacher_full_name' => 'อาจารย์สาม',
             'student_status_id' => 1, 'entry_year' => 2022, 'study_year' => 1, 'gpax' => 3.00,
         ]);
@@ -496,7 +464,7 @@ class AdvisorSummaryTest extends TestCase
         ?float $gpax,
         ?int $studyYear = null,
     ): void {
-        DB::table('students')->insert([
+        $this->insertSchoolStudent([
             'student_code' => $code,
             'teacher_id' => $teacherId,
             'teacher_full_name' => $teacherName,
