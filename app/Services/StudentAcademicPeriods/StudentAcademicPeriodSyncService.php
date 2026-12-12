@@ -3,9 +3,6 @@
 namespace App\Services\StudentAcademicPeriods;
 
 use App\Services\AcademicCalendars\AcademicCalendarPeriodResolver;
-use App\Services\StudentAcademicPeriods\AcademicStandingCalculator;
-use App\Services\StudentAcademicPeriods\StudentAcademicPeriodPreviewService;
-use App\Services\StudentAcademicPeriods\StudentAcademicPeriodSynchronizer;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;

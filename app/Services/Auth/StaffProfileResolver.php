@@ -2,9 +2,8 @@
 
 namespace App\Services\Auth;
 
-use App\Services\External\PersonnelApiService;
-
 use App\Models\SystemDepartment;
+use App\Services\External\PersonnelApiService;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 

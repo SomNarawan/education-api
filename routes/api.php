@@ -143,7 +143,6 @@ Route::middleware('role:admin,teacher')->group(function (): void {
     Route::delete('/notes/{id}', [NoteController::class, 'destroy'])->whereNumber('id');
 });
 
-
 Route::middleware('role:admin')->group(function (): void {
     Route::get('/syncs', [SyncController::class, 'index']);
 

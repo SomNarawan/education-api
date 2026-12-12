@@ -2,13 +2,11 @@
 
 namespace App\Services\SystemMasterData;
 
-use App\Services\External\PersonnelApiService;
-use App\Services\Syncs\SyncResultSummary;
-
 use App\Models\Sync;
 use App\Models\SystemDepartment;
 use App\Models\SystemFaculty;
-use App\Services\SystemMasterData\SystemMasterDataRecordSynchronizer;
+use App\Services\External\PersonnelApiService;
+use App\Services\Syncs\SyncResultSummary;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;

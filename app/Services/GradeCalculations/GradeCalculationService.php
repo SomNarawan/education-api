@@ -3,8 +3,6 @@
 namespace App\Services\GradeCalculations;
 
 use App\Models\Student;
-use App\Services\GradeCalculations\GradeCalculationJsonStore;
-use App\Services\GradeCalculations\GradePredictionCalculator;
 use App\Services\Students\StudentAcademicBaselineService;
 
 class GradeCalculationService

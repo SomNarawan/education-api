@@ -2,9 +2,8 @@
 
 namespace App\Services\AcademicCalendars;
 
-use App\Services\Syncs\SyncResultSummary;
-
 use App\Models\Sync;
+use App\Services\Syncs\SyncResultSummary;
 use Throwable;
 
 class AcademicCalendarSyncService
