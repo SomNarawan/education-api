@@ -1,0 +1,325 @@
+คู่มือ Deploy ระบบ Education (education-api + education-web) ด้วย Docker
+=====================================================================
+
+อัปเดตล่าสุด: 2026-12-12 (หลังเปลี่ยนเป็น migration 1 ไฟล์ต่อ 1 ตาราง, queue worker และ volume เก็บไฟล์)
+
+
+---------------------------------------------------------------------
+0. เรื่องที่ต้องรู้ก่อน
+---------------------------------------------------------------------
+
+0.1 วาง 2 repo ไว้ข้างกัน และรันทุกคำสั่งจากในโฟลเดอร์ education-api
+
+        parent-directory/
+        ├── education-api/
+        └── education-web/
+
+0.2 ตั้งชื่อย่อคำสั่งไว้ใช้ทั้งคู่มือ (พิมพ์ครั้งเดียวต่อ 1 หน้าต่าง terminal)
+
+        DC="docker compose --env-file .env.production"
+
+    ตัวอย่าง: "$DC ps" คือ docker compose --env-file .env.production ps
+
+0.3 ข้อมูลของระบบเก็บไว้ 2 ที่ (เป็น docker volume ทั้งคู่ สร้าง container ใหม่แล้วไม่หาย)
+
+    - ฐานข้อมูล MySQL       -> volume "dbdata"
+    - ไฟล์ที่ API สร้างเอง  -> volume "apistorage" (ใน container คือ /app/storage/app)
+        * private/data/     ไฟล์ JSON ผลการเรียนของนิสิต, แผนการเรียน, ปฏิทินการศึกษา,
+                            ประวัติการคำนวณเกรด
+        * private/imports/  ไฟล์ Excel ที่ import และไฟล์ผลลัพธ์ให้ดาวน์โหลด
+
+    ข้อควรระวัง: volume "apistorage" เพิ่งเพิ่มในรอบนี้ ระบบที่ deploy ไว้ก่อนหน้า
+    เก็บไฟล์อยู่ "ใน container" ถ้าสั่ง up --build ไปเลย ไฟล์จะหายหมด
+    ต้องทำตามส่วนที่ 2 (คัดลอกไฟล์ออกมาก่อน)
+
+0.4 ไม่ต้อง import หรือแก้ฐานข้อมูลเองด้วยมือ
+
+    - php artisan migrate --force   สร้างตารางที่ยังไม่มี และเติม column / index /
+                                    foreign key ที่ขาด (ไม่ลบ ไม่แก้ข้อมูลเดิม)
+                                    และลบตารางที่ไม่ได้ใช้แล้ว (users, sessions ฯลฯ)
+    - php artisan db:seed --force   ใส่ข้อมูลตั้งต้น (จังหวัด/อำเภอ/ตำบล, ประเภท sync,
+                                    ประเภท import, คำนำหน้า, ช่องทางรับเข้า, ประเภท Note,
+                                    ความสัมพันธ์, สถานภาพนิสิต) รันซ้ำกี่ครั้งก็ได้
+                                    ไม่ทับค่าที่ admin แก้ไว้
+    - php artisan schema:diff       ตรวจว่าฐานข้อมูลตรงกับ migration หรือไม่ (ดูอย่างเดียว)
+
+0.5 รันคำสั่ง artisan ใน container ด้วย "-u www-data" เสมอ
+    (ถ้ารันเป็น root ไฟล์ log จะเป็นของ root แล้ว API ตอบ 500)
+
+0.6 งานนำเข้าเกรดทำงาน "เบื้องหลัง" แล้ว
+    queue worker เริ่มเองอัตโนมัติใน container backend ไม่ต้องตั้งอะไรเพิ่ม
+    เช็กได้ที่ /api/health หัวข้อ "queue" ต้องเป็น ok
+
+
+---------------------------------------------------------------------
+1. Deploy ใหม่ (เครื่องที่ยังไม่เคยมีระบบนี้)
+---------------------------------------------------------------------
+
+ขั้นที่ 1  ดึงโค้ด
+
+        git clone <url education-api>
+        git clone <url education-web>
+        (ใช้ branch ที่จะขึ้น production เช่น main)
+
+ขั้นที่ 2  สร้างไฟล์ env
+
+        cd education-api
+        cp .env.production.example .env.production
+
+    แล้วแก้ค่าใน .env.production อย่างน้อยตามนี้
+
+        APP_KEY=              สร้างด้วย  php artisan key:generate --show
+                              (ใช้เครื่องไหนที่มี PHP ก็ได้ ได้ค่า base64:...)
+        APP_ENV=production
+        APP_DEBUG=false
+        APP_URL=              URL ของ API
+        DB_PASSWORD=          รหัส root ของ MySQL ใน docker (ตั้งใหม่ได้เลย)
+        JWT_SECRET=           สุ่มยาว ๆ เช่น  openssl rand -base64 48
+        CMIS_URL=             URL ระบบ CMIS
+        OFFICE_KU_API_URL=    URL Personnel API
+        PORTAL_MAIN_API_KEY=  key ที่ให้ Portal Main เรียก API
+        FRONTEND_URL=         URL ของหน้าเว็บ (หลายค่าคั่นด้วย comma)
+        MOCK_LOGIN_ENABLED=false
+        VITE_API_URL=         URL ของ API ต่อท้าย /api (ฝังตอน build หน้าเว็บ)
+        VITE_BASE_PATH=       path ของหน้าเว็บ ถ้าไม่ได้อยู่ที่ root
+        HEALTH_TOKEN=         (ไม่บังคับ) ใส่ถ้าอยากดูรายละเอียดของ /api/health
+
+    ไม่ต้องตั้ง SESSION_DRIVER / CACHE_STORE / QUEUE_CONNECTION
+    docker-compose.yml กำหนดค่าให้แล้ว (file / file / database)
+
+ขั้นที่ 3  ไม่ต้องวางไฟล์ dump ใน docker/db/
+    (ใช้เฉพาะตอนอยากเริ่มจากข้อมูลเก่า ระบบใหม่ปล่อยว่างไว้)
+
+ขั้นที่ 4  build และเปิดระบบ
+
+        DC="docker compose --env-file .env.production"
+        $DC up -d --build
+
+ขั้นที่ 5  สร้างตารางและใส่ข้อมูลตั้งต้น
+
+        $DC exec -u www-data backend php artisan migrate --force
+        $DC exec -u www-data backend php artisan db:seed --force
+
+ขั้นที่ 6  ตรวจ
+
+        $DC exec -u www-data backend php artisan schema:diff
+            -> ต้องขึ้น "The database matches the migrations."
+        เปิด  <APP_URL>/api/health   -> ทุกหัวข้อเป็น ok (รวม queue)
+
+ขั้นที่ 7  ใส่ข้อมูลเริ่มต้นผ่านหน้าเว็บ (login เป็น admin)
+
+        1) เมนู Sync ข้อมูล -> Sync คณะ, ภาควิชา, ปฏิทินการศึกษา
+        2) จัดการโรงเรียนมัธยมปลาย -> เพิ่มโรงเรียน (ถ้าต้องใช้)
+        3) Import นักศึกษา
+        4) นำเข้าเกรด (ทำงานเบื้องหลัง หน้าเว็บแสดงสถานะจนเสร็จ)
+
+การอัปเดตโค้ดครั้งต่อ ๆ ไปบนเครื่องเดิม (หลังทำส่วนที่ 1 แล้ว)
+
+        git pull                       (ทั้ง 2 repo)
+        $DC up -d --build
+        $DC exec -u www-data backend php artisan migrate --force
+        $DC exec -u www-data backend php artisan db:seed --force    (ไม่บังคับ)
+        เช็ก /api/health
+
+    ไฟล์และฐานข้อมูลอยู่ใน volume จึงไม่หายตอน build ใหม่
+
+
+---------------------------------------------------------------------
+2. Deploy ทับระบบเก่าที่มีอยู่แล้วบนเครื่อง
+---------------------------------------------------------------------
+
+สิ่งที่เปลี่ยนจากเวอร์ชันก่อน
+
+    - migration เปลี่ยนเป็น 1 ไฟล์ต่อ 1 ตาราง รัน migrate แล้วเติมเฉพาะส่วนที่ขาด
+    - ลบตารางที่ไม่ได้ใช้: users, password_reset_tokens, personal_access_tokens, sessions
+    - เพิ่มตาราง jobs / failed_jobs (ถ้ายังไม่มี) สำหรับ queue
+    - ไฟล์ของ API ย้ายไปอยู่ใน volume "apistorage"
+    - ไฟล์ JSON ของนิสิตตั้งชื่อตาม "id ของนิสิต" แทน "รหัสนิสิต"
+
+ขั้นตอนร่วม (ทำก่อนเสมอ ไม่ว่าจะเลือกทาง 2.1 หรือ 2.2)
+
+ขั้นที่ 1  backup ฐานข้อมูล
+
+        cd education-api
+        DC="docker compose --env-file .env.production"
+        $DC exec mysql sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction education_dss' > backup_education_dss_$(date +%Y%m%d).sql
+
+    เปิดไฟล์ดูว่ามีข้อมูลจริง (ขนาดไม่ใช่ 0)
+
+ขั้นที่ 2  คัดลอกไฟล์ออกจาก container เก่า   *** ต้องทำก่อน up --build ***
+
+        docker cp api:/app/storage/app ./storage-app-backup
+
+    ได้โฟลเดอร์ storage-app-backup/private/data และ .../private/imports
+
+ขั้นที่ 3  เช็กว่า 4 ตารางที่จะถูกลบว่างจริง
+
+        $DC exec mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" education_dss -e "
+          SELECT COUNT(*) FROM users;
+          SELECT COUNT(*) FROM password_reset_tokens;
+          SELECT COUNT(*) FROM personal_access_tokens;
+          SELECT COUNT(*) FROM sessions;"'
+
+    ทุกตัวควรเป็น 0 (ถ้าตารางไหนไม่มีอยู่แล้วก็ไม่เป็นไร)
+
+ขั้นที่ 4  ดึงโค้ดใหม่
+
+        git pull                       (ทั้ง education-api และ education-web)
+
+ขั้นที่ 5  เทียบไฟล์ env
+
+    เปิด .env.production.example เทียบกับ .env.production ของเดิม
+    ถ้ามีตัวแปรใหม่ให้เติม (ค่าเดิมเก็บไว้ได้เลย โดยเฉพาะ APP_KEY ห้ามเปลี่ยน
+    เพราะ token ของ portal ที่เก็บไว้เข้ารหัสด้วย APP_KEY)
+
+ขั้นที่ 6  build และเปิดระบบ
+
+        $DC up -d --build
+
+    ตอนนี้ volume "apistorage" ยังว่าง (ไฟล์เก่าอยู่ใน storage-app-backup)
+
+จากตรงนี้ เลือกทางใดทางหนึ่ง
+
+    2.1  ล้างข้อมูลใช้งานทั้งหมด เริ่มใหม่ (เก็บไว้แค่ข้อมูลตั้งต้น)
+    2.2  เก็บข้อมูลเดิมไว้ทั้งหมด แค่ปรับให้เป็นรูปแบบปัจจุบัน
+
+
+---------------------------------------------------------------------
+2.1 ล้างข้อมูลใช้งานทั้งหมด (เก็บข้อมูลตั้งต้นไว้)
+---------------------------------------------------------------------
+
+ใช้เมื่อ: ข้อมูลเก่าเป็นข้อมูลทดสอบ หรือจะนำเข้าใหม่ทั้งหมดตามรูปแบบใหม่
+
+ตารางที่ "เก็บไว้" (ข้อมูลตั้งต้น)
+
+    provinces, districts, subdistricts         จังหวัด อำเภอ ตำบล
+    sync_types, import_types                   ประเภท sync / import
+    titles, admission_channels, note_types,
+    relationships, student_statuses            master data (admin อาจแก้ไว้)
+    high_schools                               โรงเรียน (admin กรอกไว้)
+    system_faculties, system_departments       คณะ ภาควิชา (sync มาจาก CMIS)
+
+ตารางที่ "ล้าง" (ข้อมูลใช้งาน)
+
+    students, notes, student_guardian_phone_histories
+    student_academic_period_syncs, imports, syncs
+    auth_sessions (ทุกคนต้อง login ใหม่)
+    jobs, failed_jobs, job_batches, cache, cache_locks
+
+ขั้นที่ 1  อัปเดตโครงสร้างตารางก่อน
+
+        $DC exec -u www-data backend php artisan migrate --force
+
+ขั้นที่ 2  ล้างข้อมูลใช้งาน
+
+        $DC exec mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" education_dss -e "
+          SET FOREIGN_KEY_CHECKS = 0;
+          TRUNCATE notes;
+          TRUNCATE student_guardian_phone_histories;
+          TRUNCATE students;
+          TRUNCATE student_academic_period_syncs;
+          TRUNCATE imports;
+          TRUNCATE syncs;
+          TRUNCATE auth_sessions;
+          TRUNCATE jobs;
+          TRUNCATE failed_jobs;
+          TRUNCATE job_batches;
+          TRUNCATE cache;
+          TRUNCATE cache_locks;
+          SET FOREIGN_KEY_CHECKS = 1;"'
+
+ขั้นที่ 3  ใส่/ซ่อมข้อมูลตั้งต้น
+
+        $DC exec -u www-data backend php artisan db:seed --force
+
+ขั้นที่ 4  ไฟล์
+
+    "ไม่ต้อง" คัดลอก storage-app-backup กลับเข้าไป (volume ใหม่ว่างอยู่แล้ว = ล้างแล้ว)
+    เก็บ storage-app-backup ไว้สักระยะเผื่อต้องย้อนกลับ แล้วค่อยลบ
+
+ขั้นที่ 5  ตรวจและใส่ข้อมูลใหม่
+
+        $DC exec -u www-data backend php artisan schema:diff
+        เปิด /api/health
+        จากนั้นทำขั้นที่ 7 ของส่วนที่ 1 (Sync ปฏิทิน -> Import นักศึกษา -> นำเข้าเกรด)
+
+ทางเลือก: ล้าง "ทุกอย่าง" กลับเป็นค่าเริ่มต้น (รวม master data ที่ admin แก้, โรงเรียน,
+คณะ/ภาควิชา) ใช้คำสั่งเดียวแทนขั้นที่ 1-3
+
+        $DC exec -u www-data backend php artisan migrate:fresh --seed --force
+
+    คำสั่งนี้ลบทุกตารางแล้วสร้างใหม่ ต้อง Sync คณะ/ภาควิชา และเพิ่มโรงเรียนใหม่หมด
+
+
+---------------------------------------------------------------------
+2.2 เก็บข้อมูลเดิมไว้ แต่ปรับให้เป็นรูปแบบปัจจุบัน
+---------------------------------------------------------------------
+
+ใช้เมื่อ: ระบบใช้งานจริงอยู่ ต้องการเก็บนิสิต ผลการเรียน Note ประวัติ import ไว้ครบ
+
+ขั้นที่ 1  คืนไฟล์เก่าเข้า volume ใหม่
+
+        docker cp ./storage-app-backup/. api:/app/storage/app/
+        $DC exec backend chown -R www-data:www-data /app/storage/app
+
+ขั้นที่ 2  อัปเดตโครงสร้างฐานข้อมูล (ไม่ต้อง import อะไร)
+
+        $DC exec -u www-data backend php artisan migrate --force
+
+    - ตารางที่มีอยู่: เติมเฉพาะ column / index / foreign key ที่ขาด ข้อมูลเดิมอยู่ครบ
+    - ถ้ามี Note ที่อ้างถึงนิสิตที่ไม่มีอยู่ migrate จะหยุดและบอกจำนวน
+      ให้ลบหรือแก้แถวนั้นก่อน แล้วรันใหม่
+    - ลบตาราง users, password_reset_tokens, personal_access_tokens, sessions
+    - สร้าง jobs / failed_jobs ถ้ายังไม่มี
+
+ขั้นที่ 3  เติมข้อมูลตั้งต้นที่อาจหายไป (ไม่ทับค่าที่ admin แก้)
+
+        $DC exec -u www-data backend php artisan db:seed --force
+
+ขั้นที่ 4  เปลี่ยนชื่อไฟล์ JSON ของนิสิตเป็นรูปแบบใหม่ (รหัสนิสิต -> id)
+
+        ดูก่อนว่าจะเปลี่ยนอะไร (ยังไม่แก้ไฟล์):
+        $DC exec -u www-data backend php artisan students:migrate-json-files --dry-run
+
+        ถ้าถูกต้อง สั่งจริง:
+        $DC exec -u www-data backend php artisan students:migrate-json-files
+
+    ไฟล์ที่ไม่ตรงกับนิสิตคนใด (orphan) จะแค่แสดงชื่อ ไม่ลบ
+    ถ้าต้องการลบด้วย เพิ่ม --prune-orphans (ทำหลัง backup แล้วเท่านั้น)
+
+ขั้นที่ 5  ตรวจ
+
+        $DC exec -u www-data backend php artisan schema:diff
+            "+" และ "x" คือสิ่งที่ migrate ยังไม่ได้ทำ -> รัน migrate อีกครั้ง
+            "-" (มีเกิน) และ "~" (type ต่าง) migrate ไม่แตะ ให้ส่งรายการให้ dev ดู
+            ถ้าขึ้น "The database matches the migrations." คือเรียบร้อย
+        เปิด /api/health -> ทุกหัวข้อ ok
+        ลองเข้าหน้ารายละเอียดนิสิตที่มีผลการเรียน ว่ากราฟและรายวิชาแสดงครบ
+        ลองนำเข้าเกรด 1 ไฟล์ เพื่อดูว่างานเบื้องหลังทำงาน
+
+ขั้นที่ 6  (ไม่บังคับ) ดึงข้อมูลจากระบบกลางใหม่ให้ล่าสุด
+        เมนู Sync ข้อมูล -> Sync คณะ ภาควิชา ปฏิทินการศึกษา
+
+
+---------------------------------------------------------------------
+3. ถ้ามีปัญหา: ย้อนกลับ
+---------------------------------------------------------------------
+
+    1) กลับไปโค้ดเดิม:   git checkout <commit เดิม>  (ทั้ง 2 repo)  แล้ว $DC up -d --build
+    2) คืนฐานข้อมูล:
+        $DC exec -T mysql sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" education_dss' < backup_education_dss_YYYYMMDD.sql
+    3) คืนไฟล์:
+        docker cp ./storage-app-backup/. api:/app/storage/app/
+        $DC exec backend chown -R www-data:www-data /app/storage/app
+
+
+---------------------------------------------------------------------
+4. คำสั่งที่ใช้บ่อย
+---------------------------------------------------------------------
+
+    ดูสถานะ container              $DC ps
+    ดู log ของ API                  $DC logs -f backend
+    ตรวจฐานข้อมูลกับ migration      $DC exec -u www-data backend php artisan schema:diff
+    ดูงาน queue ที่ล้มเหลว           $DC exec -u www-data backend php artisan queue:failed
+    สั่งงานที่ล้มเหลวให้รันใหม่        $DC exec -u www-data backend php artisan queue:retry all
+    ดูสถานะระบบ                    <APP_URL>/api/health
