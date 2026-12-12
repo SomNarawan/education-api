@@ -1,5 +1,6 @@
 <?php
 
+use App\Database\DropsUnusedSchema;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -11,15 +12,21 @@ use Illuminate\Support\Facades\Schema;
  * every route is a stateless API route), and a second index on
  * students.teacher_id. Nothing is restored on rollback.
  */
-return new class extends Migration
+return new class extends Migration implements DropsUnusedSchema
 {
-    private const TABLES = ['users', 'password_reset_tokens', 'personal_access_tokens', 'sessions'];
+    public function droppedTables(): array
+    {
+        return ['users', 'password_reset_tokens', 'personal_access_tokens', 'sessions'];
+    }
 
-    private const INDEXES = ['students' => ['idx_student_teacher_id']];
+    public function droppedIndexes(): array
+    {
+        return ['students' => ['idx_student_teacher_id']];
+    }
 
     public function up(): void
     {
-        foreach (self::INDEXES as $table => $indexes) {
+        foreach ($this->droppedIndexes() as $table => $indexes) {
             foreach ($indexes as $index) {
                 if (Schema::hasIndex($table, $index)) {
                     Schema::table($table, fn (Blueprint $blueprint) => $blueprint->dropIndex($index));
@@ -27,7 +34,7 @@ return new class extends Migration
             }
         }
 
-        foreach (self::TABLES as $table) {
+        foreach ($this->droppedTables() as $table) {
             Schema::dropIfExists($table);
         }
     }

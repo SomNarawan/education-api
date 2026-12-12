@@ -52,13 +52,27 @@ abstract class TableMigration extends Migration
         $table->string('updated_by', $actorLength);
     }
 
-    private function addMissing(): void
+    public function tableName(): string
     {
-        $definition = new Blueprint(
+        return $this->table;
+    }
+
+    /**
+     * The table as defined, without touching the database. `$as` builds the
+     * same definition under another table name (used by schema:diff).
+     */
+    public function definition(?string $as = null): Blueprint
+    {
+        return new Blueprint(
             Schema::getConnection(),
-            $this->table,
+            $as ?? $this->table,
             fn (Blueprint $table) => $this->define($table),
         );
+    }
+
+    private function addMissing(): void
+    {
+        $definition = $this->definition();
 
         $existingColumns = Schema::getColumnListing($this->table);
         $missingColumns = array_filter(

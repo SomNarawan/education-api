@@ -179,6 +179,8 @@ php artisan migrate --seed
 
 แก้โครงสร้างตารางด้วย migration ใหม่ (ธรรมดา ต่อท้ายไฟล์ตั้งต้น) เสมอ ไม่แก้ไฟล์ตั้งต้นที่รันไปแล้ว และไม่แก้ในฐานข้อมูลตรง ๆ เพื่อให้ทุก environment ตรงกัน
 
+ตรวจว่าฐานข้อมูลตรงกับ migration หรือไม่ด้วย `php artisan schema:diff` (แค่แสดงผล ไม่แก้อะไร) แต่ละรายการบอกว่า `migrate` จะทำอะไร: `+` เพิ่มให้ `x` ลบให้ (เฉพาะของที่ประกาศใน `drop_unused_tables_and_indexes`) ส่วน `-` (มีเกิน) และ `~` (type/nullable/default/collation ต่าง) `migrate` จะไม่แตะ ต้องตัดสินใจเองแล้วเขียน migration ใหม่ command จบด้วย exit code 1 ถ้ายังมี `-` หรือ `~` เหลือ ระหว่างตรวจจะสร้างตารางว่างชั่วคราว `schema_diff_tmp_*` เพื่ออ่าน type ของ column แล้วลบทิ้งทันที (ต้องมีสิทธิ์ CREATE/DROP แบบเดียวกับที่ `migrate` ใช้)
+
 Portal login ต้องมีตาราง `auth_sessions` — `docker compose` บนเครื่อง dev ไม่รัน migrate ให้เอง จึงต้องรัน `docker compose exec -u www-data backend php artisan migrate --force` หนึ่งครั้งหลัง pull
 
 ตารางที่ model ปัจจุบันใช้งาน ได้แก่:
