@@ -154,7 +154,7 @@ API จะอยู่ที่ `http://localhost:8000/api` และ health che
 composer run dev
 ```
 
-เมื่อใช้ `QUEUE_CONNECTION=database` ต้องมีตาราง `jobs`/`failed_jobs` และเปิด queue worker ไว้ตลอดเวลา หากเลือก database driver ให้ session หรือ cache ด้วย ต้องมีตารางของส่วนนั้นเช่นกัน ส่วน `QUEUE_CONNECTION=sync` จะประมวลผลงานนำเข้าเกรดภายใน request โดยไม่ต้องมี worker
+เมื่อใช้ `QUEUE_CONNECTION=database` ต้องมีตาราง `jobs`/`failed_jobs` และเปิด queue worker ไว้ตลอดเวลา หากเลือก database driver ให้ session หรือ cache ด้วย ต้องมีตารางของส่วนนั้นเช่นกัน ระบบตั้งใจให้นำเข้าเกรดทำงานเบื้องหลัง บนเครื่อง dev ที่ไม่ใช้ docker ให้รัน `composer run dev` (มี queue listener) หรือ `php artisan queue:work` ค้างไว้ ถ้าตั้ง `QUEUE_CONNECTION=sync` งานจะรันจบใน request ของการอัปโหลดแทน (ใช้ทดสอบได้ แต่ไฟล์ใหญ่อาจ timeout)
 
 ## Database setup
 
@@ -218,7 +218,7 @@ parent-directory/
 | phpMyAdmin | `http://localhost:8080` (เปลี่ยนได้ด้วย `PHPMYADMIN_PORT`, `.env.localdeploy.example` ตั้งไว้ที่ `8081`) |
 | MySQL | ใช้งานภายใน Compose network ที่ `mysql:3306` |
 
-backend container กำหนด `SESSION_DRIVER=file`, `CACHE_STORE=file` และ `QUEUE_CONNECTION=sync` ไว้โดยตั้งใจ จึงไม่ต้องมี queue worker แยกใน Compose
+backend container กำหนด `SESSION_DRIVER=file`, `CACHE_STORE=file` และ `QUEUE_CONNECTION=database` ไว้โดยตั้งใจ และรัน queue worker (`php artisan queue:work`) ใน container เดียวกับ php-fpm/nginx (`docker/api/start.sh`) เพื่อให้ใช้ไฟล์ใน `storage` และ lock ของ file cache ชุดเดียวกัน งานนำเข้าเกรดจึงประมวลผลเบื้องหลัง หน้าเว็บ poll สถานะจนเสร็จ ต้องรัน `php artisan migrate --force` อย่างน้อยครั้งแรกเพื่อสร้างตาราง `jobs`/`failed_jobs` ดูสถานะ worker ได้ที่ `/api/health` (หัวข้อ `queue`) และงานที่ล้มเหลวด้วย `php artisan queue:failed`
 
 `FRONTEND_URL` รองรับหลาย origin คั่นด้วย comma และใช้กำหนด CORS ส่วน `MOCK_LOGIN_FRONTEND_URL`/`MOCK_LOGIN_STUDENT_FRONTEND_URL` เป็นปลายทาง redirect หลัง mock login ค่า `VITE_API_URL` จะถูกฝังตอน build frontend จึงต้อง rebuild เมื่อ URL เปลี่ยน
 
