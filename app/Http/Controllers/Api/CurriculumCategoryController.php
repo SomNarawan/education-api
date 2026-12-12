@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Services\StudyPlans\StudentStudyPlanStore;
 use Illuminate\Http\JsonResponse;
@@ -22,9 +23,10 @@ class CurriculumCategoryController extends Controller
             'study_plan_id' => ['required', 'integer', 'min:1'],
         ]);
 
-        return response()->json(
-            $this->studyPlans->categories((int) $validated['study_plan_id']),
-            options: JSON_UNESCAPED_UNICODE,
-        );
+        // The store keeps CMIS's whole payload; answer with its rows in our
+        // own envelope like every other endpoint.
+        $payload = $this->studyPlans->categories((int) $validated['study_plan_id']);
+
+        return ApiResponse::success($payload['data'] ?? []);
     }
 }
