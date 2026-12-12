@@ -26,14 +26,16 @@ use OpenApi\Spec as OA;
             type: [OA\Type::Object, OA\Type::Array, OA\Type::Null],
             items: new OA\Schema,
         )),
+        new OA\Property(property: 'request_id', schema: new OA\Schema(type: OA\Type::String, description: 'Only on 5xx: the id that tags this request in the server log (also in the X-Request-Id header).', example: 'k3j9x0a2b7qz')),
     ],
 )]
 #[OA\Schema(
     component: 'ValidationError',
     type: OA\Type::Object,
-    required: ['message', 'errors'],
+    required: ['success', 'code', 'message', 'errors'],
     properties: [
-        new OA\Property(property: 'success', schema: new OA\Schema(type: OA\Type::Boolean, example: false)),
+        new OA\Property(property: 'success', schema: new OA\Schema(type: OA\Type::Boolean, const: false)),
+        new OA\Property(property: 'code', schema: new OA\Schema(type: OA\Type::String, const: 'VALIDATION_FAILED')),
         new OA\Property(property: 'message', schema: new OA\Schema(type: OA\Type::String, example: 'กรุณาระบุข้อมูล ฟิลด์')),
         new OA\Property(property: 'errors', schema: new OA\Schema(
             type: OA\Type::Object,

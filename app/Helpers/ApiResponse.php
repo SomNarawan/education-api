@@ -2,6 +2,7 @@
 
 namespace App\Helpers;
 
+use App\Http\Middleware\AssignRequestId;
 use Symfony\Component\HttpFoundation\Response;
 
 class ApiResponse
@@ -32,9 +33,19 @@ class ApiResponse
             $body['code'] = $code;
         }
 
-        return response()->json($body + [
+        $body += [
             'message' => $message,
             'errors' => $errors,
-        ], $status, [], JSON_UNESCAPED_UNICODE);
+        ];
+
+        // A server fault: give the client the id that tags this request's
+        // log lines, so whoever reports it can quote it.
+        $requestId = request()->attributes->get(AssignRequestId::ATTRIBUTE);
+
+        if ($status >= Response::HTTP_INTERNAL_SERVER_ERROR && $requestId !== null) {
+            $body['request_id'] = $requestId;
+        }
+
+        return response()->json($body, $status, [], JSON_UNESCAPED_UNICODE);
     }
 }
