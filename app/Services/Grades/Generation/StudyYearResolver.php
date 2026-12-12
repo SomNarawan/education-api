@@ -3,7 +3,6 @@
 namespace App\Services\Grades\Generation;
 
 use App\Models\Student;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Works out a student's entry year (A.D.) so each attempt can be given its
@@ -60,10 +59,6 @@ class StudyYearResolver
 
     private function studentStanding(int $studentId): ?array
     {
-        if (! Schema::hasTable('students')) {
-            return null;
-        }
-
         return Student::query()
             ->whereKey($studentId)
             ->first(['student_code', 'entry_year', 'study_year', 'study_semester'])
