@@ -12,5 +12,6 @@ return [
         'curriculum_categories' => '/curriculum-categories',
         'curriculum_plan_courses' => '/curriculum-plan-courses',
         'curriculum_personnel' => '/curriculum-personnel',
+        'subject_prerequisites' => '/subject-prerequisites',
     ],
 ];

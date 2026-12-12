@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AcademicCalendarController;
 use App\Http\Controllers\Api\AdmissionChannelController;
+use App\Http\Controllers\Api\AdvisorDashboardController;
 use App\Http\Controllers\Api\AdvisorSummaryController;
 use App\Http\Controllers\Api\CurriculumCategoryController;
 use App\Http\Controllers\Api\CurriculumPlanCourseController;
@@ -123,6 +124,11 @@ Route::prefix('students')->group(function (): void {
     Route::get('/create-form-options', [ListOfValueController::class, 'studentCreateForm']);
     Route::get('/studying', [StudentController::class, 'studying']);
     Route::get('/studying/without-advisor', [StudentController::class, 'studyingWithoutAdvisor']);
+    Route::get('/advisor-dashboard/source-status/{source}', [AdvisorDashboardController::class, 'sourceStatus'])
+        ->whereIn('source', ['cmis', 'warehouse']);
+    Route::post('/advisor-dashboard/prerequisites', [AdvisorDashboardController::class, 'prerequisites'])
+        ->middleware('throttle:30,1');
+    Route::get('/advisor-dashboard/v2/course-backlog', [AdvisorDashboardController::class, 'warehouseBacklog']);
     Route::get('/advisor-summary', [AdvisorSummaryController::class, 'overview']);
     Route::get('/advisor-summary/gpax/{range}', [AdvisorSummaryController::class, 'gpaxStudents'])
         ->whereIn('range', [AdvisorSummaryService::RANGE_HIGH, AdvisorSummaryService::RANGE_GOOD, AdvisorSummaryService::RANGE_WARNING, AdvisorSummaryService::RANGE_RISK, AdvisorSummaryService::NO_GPAX]);

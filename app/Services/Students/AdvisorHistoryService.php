@@ -171,7 +171,7 @@ class AdvisorHistoryService
         $reviews = [];
         $curriculumUnavailable = false;
         if (is_array($slots) && $slots && $latest !== null && is_numeric($studyYear)) {
-            $standing = $this->standing($attempts, $plan, $latest[0], $latest[1], (int) $studyYear);
+            $standing = $this->standing($attempts, $plan, $latest[0], $latest[1], (int) $studyYear, unitReviewsOnly: true);
             $reviews = $standing['unit_reviews'];
             $curriculumUnavailable = $standing['curriculum_unavailable'];
         }
@@ -195,6 +195,9 @@ class AdvisorHistoryService
                 }
             }
             $matches = $direct ?: $matches;
+            $subjectSlot = count($direct) === 1 ? $slots[$direct[0]] : null;
+            $row = $this->withPrerequisiteSubject($row, $subjectSlot);
+            $pending[$index] = $row;
             $reviewed = array_intersect($matches, array_keys($reviews));
             $ambiguousUnit = $unit === null || ($matches === [] && $unit === 'credit'
                 && (isset($nonCreditAttempts[$identity]) || ($identity === '-' && $nonCreditAttempts !== [])));
@@ -230,6 +233,7 @@ class AdvisorHistoryService
             if ($row === null) {
                 continue;
             }
+            $row = $this->withPrerequisiteSubject($row, $slots[$row['_slot']] ?? null);
             unset($row['_slot']);
             if (! empty($row['unit_unknown'])) {
                 $unassessed[] = $row;
@@ -239,6 +243,19 @@ class AdvisorHistoryService
         }
 
         return ['confirmed' => $confirmed, 'unassessed' => $unassessed, 'used_import' => false];
+    }
+
+    private function withPrerequisiteSubject(array $row, ?array $slot): array
+    {
+        $subjectId = (int) ($slot['subject_id'] ?? 0);
+        if ($subjectId < 1 || ($slot['course_code'] ?? null) !== ($row['course_code'] ?? null)) {
+            return $row;
+        }
+
+        $row['subject_id'] = $subjectId;
+        $row['subject_version'] = $slot['subject_version'] ?? null;
+
+        return $row;
     }
 
     private function calculate(Collection $students): array
@@ -342,7 +359,7 @@ class AdvisorHistoryService
      *
      * @return array{plan_status: string, pending_courses: ?array, unassessed: array, unit_reviews: array, curriculum_unavailable: bool}
      */
-    private function standing(array $attempts, ?array $plan, int $year, int $semester, int $studyYear): array
+    private function standing(array $attempts, ?array $plan, int $year, int $semester, int $studyYear, bool $unitReviewsOnly = false): array
     {
         $slots = is_array($plan['data'] ?? null) ? $plan['data'] : null;
         if ($slots === null || $slots === []) {
@@ -350,17 +367,27 @@ class AdvisorHistoryService
         }
 
         $results = [];
+        $failures = [];
         foreach ($attempts as $attempt) {
             if (! is_array($attempt) || ($attempt['_is_in_plan'] ?? true) === false) {
                 continue;
             }
             $period = $this->periodOf($attempt);
             $code = trim((string) ($attempt['course_code'] ?? ''));
-            if ($code === '' || $period === null || $period > [$year, $semester]) {
+            if ($period === null || $period > [$year, $semester]) {
                 continue;
             }
             $unit = AdvisorPlanUnits::normalize($attempt['enrollment_type'] ?? 'credit') ?? 'unknown';
             $passed = $this->isPassed($attempt);
+            if (! $passed && $unit !== 'audit') {
+                $letter = trim((string) ($attempt['grade_letter'] ?? ''));
+                if ($letter !== '') {
+                    $failures[] = ['code' => (string) ($attempt['course_code'] ?? ''), 'letter' => $letter];
+                }
+            }
+            if ($code === '') {
+                continue;
+            }
             $value = $passed ? ($attempt['credit'] ?? null) : 0;
             $results[$code][$unit]['passed'] = ($results[$code][$unit]['passed'] ?? false) || $passed;
             if (is_numeric($value) && $value >= 0) {
@@ -385,8 +412,15 @@ class AdvisorHistoryService
             $uncertain = $unit === null || $unit === 'audit' || ! is_numeric($need) || $need < 0;
             $review = $uncertain || $unit !== 'credit';
             $got = 0.0;
-            foreach ($results as $code => $byUnit) {
-                if (isset($used[$code]) || ! $this->slotMatches($slot, (string) $code)) {
+            // A fixed course can use only its own attempts. Electives and wildcard
+            // slots keep the original attempt order for allocating shared courses.
+            $codeInPlan = $slot['course_code'] ?? null;
+            $fixed = is_string($codeInPlan) && $codeInPlan !== '' && ! $this->isGroupSlot($slot);
+            $candidates = $fixed
+                ? (isset($results[$codeInPlan]) ? [$codeInPlan => $results[$codeInPlan]] : [])
+                : $results;
+            foreach ($candidates as $code => $byUnit) {
+                if (isset($used[$code]) || (! $fixed && ! $this->slotMatches($slot, (string) $code))) {
                     continue;
                 }
                 $review = $review || array_keys($byUnit) !== ['credit'];
@@ -410,6 +444,11 @@ class AdvisorHistoryService
                     break;
                 }
             }
+            // The overview needs only unit reviews, but allocation above must
+            // still consume any earned course before considering the next slot.
+            if ($unitReviewsOnly && ! $review) {
+                continue;
+            }
             $complete = $unit !== null && $unit !== 'audit' && is_numeric($need) && $need >= 0 && $got + 0.0001 >= $need;
             $row = null;
             if (! $complete) {
@@ -417,7 +456,7 @@ class AdvisorHistoryService
                     '_slot' => $slotId, 'course_code' => $slot['course_code'] ?? null,
                     'course_name' => $slot['course_name'] ?? null, 'study_period' => $slot['plan_study_period'] ?? null,
                     'semester_year_be' => isset($slot['plan_year_be']) ? (int) $slot['plan_year_be'] : null,
-                    'grade_letter' => $this->failedGrades($attempts, $slot, $year, $semester),
+                    'grade_letter' => $this->failedGrades($failures, $slot),
                     'enrollment_type' => $unit, 'credit' => $uncertain ? null : round($need - $got, 2),
                 ];
                 if ($uncertain) {
@@ -479,20 +518,13 @@ class AdvisorHistoryService
         }, $pending);
     }
 
-    /** Failing grades of the courses that belong to a slot, up to the term, or null if none was taken. */
-    private function failedGrades(array $attempts, array $slot, int $year, int $semester): ?string
+    /** Failures already restricted to this term. Preserve transcript order, including repeats. */
+    private function failedGrades(array $failures, array $slot): ?string
     {
         $letters = [];
-        foreach ($attempts as $attempt) {
-            $period = $this->periodOf($attempt);
-            if ($period === null || $period > [$year, $semester] || $this->isPassed($attempt) || AdvisorPlanUnits::normalize($attempt['enrollment_type'] ?? 'credit') === 'audit'
-                || ($attempt['_is_in_plan'] ?? true) === false
-                || ! $this->slotMatches($slot, (string) ($attempt['course_code'] ?? ''))) {
-                continue;
-            }
-            $letter = trim((string) ($attempt['grade_letter'] ?? ''));
-            if ($letter !== '') {
-                $letters[] = $letter;
+        foreach ($failures as $failure) {
+            if ($this->slotMatches($slot, $failure['code'])) {
+                $letters[] = $failure['letter'];
             }
         }
 

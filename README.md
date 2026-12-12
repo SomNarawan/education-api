@@ -527,3 +527,36 @@ erDiagram
 ```
 
 `curriculum_id`, `study_plan_id` และ `teacher_id` ใน `students` เป็นรหัสจากระบบภายนอก จึงไม่มี model ปลายทางภายในโปรเจกต์นี้
+
+## Advisor Dashboard กับ student_dw
+
+`GET /api/students/advisor-dashboard/v2/course-backlog` ใช้สำหรับตรวจยอดกับข้อมูลที่ sync เข้า
+`student_dw` เวอร์ชัน 1.1 ตั้งค่า `ADVISOR_DW_URL` เป็น MySQL connection URL ของบัญชีอ่านอย่างเดียว
+และให้ Education API เข้าถึง host ของฐานรายงานได้ หน้า Advisor ปัจจุบันยังใช้ข้อมูลจาก
+`/api/students/advisor-summary` เป็นค่าหลักจนกว่าจะเทียบยอดกับข้อมูลที่ sync แล้ว
+
+| พารามิเตอร์ | ข้อมูลที่ API คืน |
+|---|---|
+| `scope=advisor` (ค่าเริ่มต้น) | นิสิตกำลังศึกษาที่อาจารย์ผู้ล็อกอินรับผิดชอบ |
+| `scope=department` | นิสิตกำลังศึกษาในภาคตาม `department_id` ที่ Education รับจากโปรไฟล์ผู้ใช้ ต้องมีสิทธิ์ `department_head` จาก ENG Main |
+
+เมื่อ ENG Main ระบุชื่อสิทธิ์หัวหน้าภาค ให้เพิ่ม mapping ชื่อนั้นไปยัง `department_head` ใน
+`PORTAL_ROLE_MAP` และคงสิทธิ์ `teacher` สำหรับการเข้าใช้งานระบบจากหน้าอาจารย์
+
+- ตารางวิชาค้างใช้รหัสวิชาเป็นแกน นับคนหนึ่งครั้งต่อวิชาและรุ่น คนเดียวกันอาจมีทั้ง F และ W
+- สัดส่วนตามแผนใช้รายชื่อนิสิตปัจจุบันจาก Education เป็นฐาน นับหนึ่งสถานะต่อคนจาก snapshot ล่าสุด คนที่ยังไม่มีผลอยู่ในรอประเมิน
+- งาน sync ต้องเชื่อม `dim_student.student_code` กับ Education โดยตรง อัปเดต snapshot ตามภาคเรียน และสร้าง `fact_student_plan` จากแผนที่ถึงกำหนดกับประวัติลงทะเบียน พร้อมแทนที่แถวของแผนเดิมเมื่อมีการเปลี่ยนแผน
+- คอลัมน์วิชาที่ต้องเรียนก่อนอ่านเงื่อนไขตาม `subject_id` ของเวอร์ชันที่อยู่ในแผน หน้าเว็บเรียก `POST /api/students/advisor-dashboard/prerequisites` ให้ Education ดึงจาก CMIS เป็นชุด
+
+`GET /api/students/advisor-dashboard/source-status/{source}` ตรวจ CMIS ด้วย endpoint เงื่อนไขรายวิชา
+และตรวจฐานรายงานด้วยการเชื่อมต่อจริง เมื่อ sync ข้อมูลจาก Education สำเร็จทั้งชุด ให้ผู้ดูแลกระบวนการ sync
+อัปเดตแถว `source = 'education'` ในตารางสถานะต่อไปนี้หลัง commit ข้อมูลรายงานเรียบร้อย
+
+```sql
+CREATE TABLE advisor_dashboard_sync_state (
+    source VARCHAR(32) PRIMARY KEY,
+    last_successful_sync_at DATETIME NOT NULL
+);
+```
+
+หน้าเว็บแสดง **รออัปเดตข้อมูล** ตราบใดที่ยังไม่มีแถวสถานะของ Education ปุ่มรีเฟรชตรวจสถานะแล้วโหลดข้อมูลจากต้นทางตามปกติ
