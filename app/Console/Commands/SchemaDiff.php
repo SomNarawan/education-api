@@ -2,7 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\Database\DropsUnusedSchema;
 use App\Database\TableMigration;
 use Illuminate\Console\Command;
 use Illuminate\Database\Schema\Blueprint;
@@ -13,10 +12,9 @@ use ReflectionProperty;
  * Compares the database with the tables the migrations define.
  *
  * Each difference is shown with what `php artisan migrate` does about it:
- * what is missing is added and the unused tables and indexes listed in a
- * DropsUnusedSchema migration are dropped, but anything else (an extra table,
- * column, index or foreign key, or a column whose type, nullability, default
- * or collation differs) stays as it is and needs a decision. Exits with 1
+ * what is missing is added, but anything else (an extra table, column, index
+ * or foreign key, or a column whose type, nullability, default or collation
+ * differs) stays as it is and needs a decision. Exits with 1
  * when such a difference remains.
  *
  * Column details come from building each defined table, columns only, as an
@@ -37,7 +35,7 @@ class SchemaDiff extends Command
 
     public function handle(): int
     {
-        [$definitions, $droppedTables, $droppedIndexes] = $this->readMigrations();
+        $definitions = $this->readMigrations();
         $existingTables = $this->existingTables();
 
         foreach ($definitions as $table => $migration) {
@@ -48,27 +46,21 @@ class SchemaDiff extends Command
             }
 
             $this->compareColumns($migration);
-            $this->compareIndexes($migration, $droppedIndexes[$table] ?? []);
+            $this->compareIndexes($migration);
             $this->compareForeignKeys($migration);
         }
 
         foreach (array_diff($existingTables, array_keys($definitions), ['migrations']) as $table) {
-            in_array($table, $droppedTables, true)
-                ? $this->note($table, 'x', 'unused table, migrate drops it', true)
-                : $this->note($table, '-', 'table has no migration', false);
+            $this->note($table, '-', 'table has no migration', false);
         }
 
         return $this->report();
     }
 
-    /**
-     * @return array{0: array<string, TableMigration>, 1: list<string>, 2: array<string, list<string>>}
-     */
+    /** @return array<string, TableMigration> */
     private function readMigrations(): array
     {
         $definitions = [];
-        $droppedTables = [];
-        $droppedIndexes = [];
         $files = glob(database_path('migrations/*.php')) ?: [];
         sort($files);
 
@@ -78,14 +70,9 @@ class SchemaDiff extends Command
             if ($migration instanceof TableMigration) {
                 $definitions[$migration->tableName()] = $migration;
             }
-
-            if ($migration instanceof DropsUnusedSchema) {
-                $droppedTables = [...$droppedTables, ...$migration->droppedTables()];
-                $droppedIndexes = array_merge_recursive($droppedIndexes, $migration->droppedIndexes());
-            }
         }
 
-        return [$definitions, $droppedTables, $droppedIndexes];
+        return $definitions;
     }
 
     /** @return list<string> */
@@ -160,8 +147,7 @@ class SchemaDiff extends Command
         }
     }
 
-    /** @param  list<string>  $dropped */
-    private function compareIndexes(TableMigration $migration, array $dropped): void
+    private function compareIndexes(TableMigration $migration): void
     {
         $table = $migration->tableName();
         $expected = $this->definedIndexes($migration->definition());
@@ -189,8 +175,6 @@ class SchemaDiff extends Command
             }
         }
 
-        $dropped = array_map('strtolower', $dropped);
-
         // MySQL adds an index named after a foreign key whose column has no
         // index of its own; it comes with the foreign key, not as an extra.
         $foreignKeyIndexes = [];
@@ -207,9 +191,7 @@ class SchemaDiff extends Command
             }
 
             $columns = implode(', ', $index['columns']);
-            in_array($name, $dropped, true)
-                ? $this->note($table, 'x', "index {$index['name']} ({$columns}) is unused, migrate drops it", true)
-                : $this->note($table, '-', "index {$index['name']} ({$columns}) has no migration", false);
+            $this->note($table, '-', "index {$index['name']} ({$columns}) has no migration", false);
         }
     }
 
@@ -289,14 +271,14 @@ class SchemaDiff extends Command
             return self::SUCCESS;
         }
 
-        $this->line('<fg=green>+</> migrate adds   <fg=yellow>x</> migrate drops   <fg=red>-</> extra, kept   <fg=red>~</> different, kept');
+        $this->line('<fg=green>+</> migrate adds   <fg=red>-</> extra, kept   <fg=red>~</> different, kept');
 
         foreach (collect($this->differences)->groupBy('table') as $table => $differences) {
             $this->newLine();
             $this->line("<options=bold>{$table}</>");
 
             foreach ($differences as $difference) {
-                $color = $difference['fixed'] ? ($difference['sign'] === '+' ? 'green' : 'yellow') : 'red';
+                $color = $difference['fixed'] ? 'green' : 'red';
                 $this->line("  <fg={$color}>{$difference['sign']}</> {$difference['text']}");
             }
         }

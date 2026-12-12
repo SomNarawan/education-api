@@ -91,7 +91,7 @@ flowchart LR
 
 ## การติดตั้งแบบ local
 
-> `.env.example` ยังใช้ค่าเริ่มต้นแบบ Laravel skeleton (`sqlite`, database session/cache/queue) จึงต้องแก้ค่าให้ตรงกับ environment ก่อนเปิดระบบ
+> `.env.example` ยังใช้ค่าเริ่มต้นแบบ Laravel skeleton (`sqlite`, database queue) จึงต้องแก้ค่าให้ตรงกับ environment ก่อนเปิดระบบ
 
 ```bash
 git clone <repo-url> education-api
@@ -162,7 +162,8 @@ composer run dev
 
 - ถ้ายังไม่มีตาราง: สร้างใหม่ทั้งตาราง
 - ถ้ามีตารางอยู่แล้ว: เพิ่มเฉพาะ column, index และ foreign key ที่ขาด ไม่แก้ type และไม่ลบ column ที่มีอยู่ ข้อมูลจึงไม่หาย (ก่อนเพิ่ม foreign key จะเช็กว่ามีแถวที่อ้างถึงข้อมูลที่ไม่มีอยู่หรือไม่ ถ้ามี migration จะหยุดและบอกจำนวน)
-- ไฟล์สุดท้าย `drop_unused_tables_and_indexes` ลบตาราง `users`, `password_reset_tokens`, `personal_access_tokens` และ `sessions` และ index ซ้ำ `idx_student_teacher_id` ที่ฐานข้อมูลเก่ายังมีอยู่ ระบบไม่มี login ของตัวเอง (ใช้ portal หรือ mock login ที่ออก JWT และเก็บ session ใน `auth_sessions`) และทุก route เป็น API ที่ไม่ใช้ session ของ Laravel
+
+migration ไม่ลบตารางหรือ index ใด ๆ และไม่มีตาราง starter ของ Laravel ที่ระบบไม่ได้ใช้ (`users`, `password_reset_tokens`, `sessions`, `personal_access_tokens`, `cache`, `cache_locks`, `job_batches`): ระบบไม่มี login ของตัวเอง (ใช้ portal หรือ mock login ที่ออก JWT และเก็บ session ใน `auth_sessions`) ทุก route เป็น API ที่ไม่ใช้ session ของ Laravel cache ใช้ `CACHE_STORE=file` และไม่มีงานแบบ batch
 
 ฐานข้อมูลใหม่:
 
@@ -170,7 +171,7 @@ composer run dev
 php artisan migrate --seed
 ```
 
-ฐานข้อมูลที่มีอยู่แล้ว (สร้างจาก SQL dump หรือจาก migration ชุดเก่า): รัน `php artisan migrate --force` ได้เลย ไฟล์ตั้งต้นจะเติมเฉพาะส่วนที่ขาด record ของ migration ชุดเก่าที่ค้างอยู่ในตาราง `migrations` ไม่มีผลอะไร ควรตรวจว่าตาราง `users`, `password_reset_tokens`, `personal_access_tokens` และ `sessions` ไม่มีข้อมูลก่อนรันบน production
+ฐานข้อมูลที่มีอยู่แล้ว (สร้างจาก SQL dump หรือจาก migration ชุดเก่า): รัน `php artisan migrate --force` ได้เลย ไฟล์ตั้งต้นจะเติมเฉพาะส่วนที่ขาด record ของ migration ชุดเก่าที่ค้างอยู่ในตาราง `migrations` ไม่มีผลอะไร ตาราง starter ที่ไม่ได้ใช้ข้างบนและ index ซ้ำ `idx_student_teacher_id` ที่ฐานข้อมูลเก่าอาจยังมีอยู่จะไม่ถูกลบ `schema:diff` จะแสดงเป็น `-` ให้ลบเองถ้าต้องการ
 
 ข้อมูลตั้งต้น `php artisan db:seed --force` รันซ้ำได้ทุกเมื่อ:
 
@@ -179,7 +180,7 @@ php artisan migrate --seed
 
 แก้โครงสร้างตารางด้วย migration ใหม่ (ธรรมดา ต่อท้ายไฟล์ตั้งต้น) เสมอ ไม่แก้ไฟล์ตั้งต้นที่รันไปแล้ว และไม่แก้ในฐานข้อมูลตรง ๆ เพื่อให้ทุก environment ตรงกัน
 
-ตรวจว่าฐานข้อมูลตรงกับ migration หรือไม่ด้วย `php artisan schema:diff` (แค่แสดงผล ไม่แก้อะไร) แต่ละรายการบอกว่า `migrate` จะทำอะไร: `+` เพิ่มให้ `x` ลบให้ (เฉพาะของที่ประกาศใน `drop_unused_tables_and_indexes`) ส่วน `-` (มีเกิน) และ `~` (type/nullable/default/collation ต่าง) `migrate` จะไม่แตะ ต้องตัดสินใจเองแล้วเขียน migration ใหม่ command จบด้วย exit code 1 ถ้ายังมี `-` หรือ `~` เหลือ ระหว่างตรวจจะสร้างตารางว่างชั่วคราว `schema_diff_tmp_*` เพื่ออ่าน type ของ column แล้วลบทิ้งทันที (ต้องมีสิทธิ์ CREATE/DROP แบบเดียวกับที่ `migrate` ใช้)
+ตรวจว่าฐานข้อมูลตรงกับ migration หรือไม่ด้วย `php artisan schema:diff` (แค่แสดงผล ไม่แก้อะไร) แต่ละรายการบอกว่า `migrate` จะทำอะไร: `+` เพิ่มให้ ส่วน `-` (มีเกิน) และ `~` (type/nullable/default/collation ต่าง) `migrate` จะไม่แตะ ต้องตัดสินใจเองแล้วเขียน migration ใหม่ command จบด้วย exit code 1 ถ้ายังมี `-` หรือ `~` เหลือ ระหว่างตรวจจะสร้างตารางว่างชั่วคราว `schema_diff_tmp_*` เพื่ออ่าน type ของ column แล้วลบทิ้งทันที (ต้องมีสิทธิ์ CREATE/DROP แบบเดียวกับที่ `migrate` ใช้)
 
 Portal login ต้องมีตาราง `auth_sessions` — `docker compose` บนเครื่อง dev ไม่รัน migrate ให้เอง จึงต้องรัน `docker compose exec -u www-data backend php artisan migrate --force` หนึ่งครั้งหลัง pull
 

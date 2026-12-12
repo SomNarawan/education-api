@@ -35,8 +35,7 @@
 0.4 ไม่ต้อง import หรือแก้ฐานข้อมูลเองด้วยมือ
 
     - php artisan migrate --force   สร้างตารางที่ยังไม่มี และเติม column / index /
-                                    foreign key ที่ขาด (ไม่ลบ ไม่แก้ข้อมูลเดิม)
-                                    และลบตารางที่ไม่ได้ใช้แล้ว (users, sessions ฯลฯ)
+                                    foreign key ที่ขาด (ไม่ลบตาราง ไม่แก้ข้อมูลเดิม)
     - php artisan db:seed --force   ใส่ข้อมูลตั้งต้น (จังหวัด/อำเภอ/ตำบล, ประเภท sync,
                                     ประเภท import, คำนำหน้า, ช่องทางรับเข้า, ประเภท Note,
                                     ความสัมพันธ์, สถานภาพนิสิต) รันซ้ำกี่ครั้งก็ได้
@@ -131,7 +130,8 @@
 สิ่งที่เปลี่ยนจากเวอร์ชันก่อน
 
     - migration เปลี่ยนเป็น 1 ไฟล์ต่อ 1 ตาราง รัน migrate แล้วเติมเฉพาะส่วนที่ขาด
-    - ลบตารางที่ไม่ได้ใช้: users, password_reset_tokens, personal_access_tokens, sessions
+    - ตารางที่ระบบไม่ได้ใช้ (users, password_reset_tokens, personal_access_tokens,
+      sessions, cache, cache_locks, job_batches) migrate ไม่ลบให้ ลบเองตามขั้นที่ 3
     - เพิ่มตาราง jobs / failed_jobs (ถ้ายังไม่มี) สำหรับ queue
     - ไฟล์ของ API ย้ายไปอยู่ใน volume "apistorage"
     - ไฟล์ JSON ของนิสิตตั้งชื่อตาม "id ของนิสิต" แทน "รหัสนิสิต"
@@ -152,7 +152,9 @@
 
     ได้โฟลเดอร์ storage-app-backup/private/data และ .../private/imports
 
-ขั้นที่ 3  เช็กว่า 4 ตารางที่จะถูกลบว่างจริง
+ขั้นที่ 3  ลบตารางที่ระบบไม่ได้ใช้ (ไม่บังคับ แต่ถ้าไม่ลบ schema:diff จะแจ้งว่ามีเกิน)
+
+        เช็กก่อนว่า 4 ตารางนี้ว่าง (ถ้าตารางไหนไม่มีอยู่แล้วจะขึ้น error ก็ไม่เป็นไร):
 
         $DC exec mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" education_dss -e "
           SELECT COUNT(*) FROM users;
@@ -160,7 +162,15 @@
           SELECT COUNT(*) FROM personal_access_tokens;
           SELECT COUNT(*) FROM sessions;"'
 
-    ทุกตัวควรเป็น 0 (ถ้าตารางไหนไม่มีอยู่แล้วก็ไม่เป็นไร)
+        ทุกตัวควรเป็น 0 แล้วลบ:
+
+        $DC exec mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" education_dss -e "
+          DROP TABLE IF EXISTS users, password_reset_tokens, personal_access_tokens,
+            sessions, cache, cache_locks, job_batches;"'
+
+    ถ้า schema:diff ภายหลังแจ้ง "index idx_student_teacher_id ... has no migration"
+    (index ซ้ำจากฐานข้อมูลเก่า) ลบด้วย:
+          ALTER TABLE students DROP INDEX idx_student_teacher_id;
 
 ขั้นที่ 4  ดึงโค้ดใหม่
 
@@ -204,7 +214,7 @@
     students, notes, student_guardian_phone_histories
     student_academic_period_syncs, imports, syncs
     auth_sessions (ทุกคนต้อง login ใหม่)
-    jobs, failed_jobs, job_batches, cache, cache_locks
+    jobs, failed_jobs
 
 ขั้นที่ 1  อัปเดตโครงสร้างตารางก่อน
 
@@ -223,9 +233,6 @@
           TRUNCATE auth_sessions;
           TRUNCATE jobs;
           TRUNCATE failed_jobs;
-          TRUNCATE job_batches;
-          TRUNCATE cache;
-          TRUNCATE cache_locks;
           SET FOREIGN_KEY_CHECKS = 1;"'
 
 ขั้นที่ 3  ใส่/ซ่อมข้อมูลตั้งต้น
@@ -269,7 +276,6 @@
     - ตารางที่มีอยู่: เติมเฉพาะ column / index / foreign key ที่ขาด ข้อมูลเดิมอยู่ครบ
     - ถ้ามี Note ที่อ้างถึงนิสิตที่ไม่มีอยู่ migrate จะหยุดและบอกจำนวน
       ให้ลบหรือแก้แถวนั้นก่อน แล้วรันใหม่
-    - ลบตาราง users, password_reset_tokens, personal_access_tokens, sessions
     - สร้าง jobs / failed_jobs ถ้ายังไม่มี
 
 ขั้นที่ 3  เติมข้อมูลตั้งต้นที่อาจหายไป (ไม่ทับค่าที่ admin แก้)
@@ -290,7 +296,7 @@
 ขั้นที่ 5  ตรวจ
 
         $DC exec -u www-data backend php artisan schema:diff
-            "+" และ "x" คือสิ่งที่ migrate ยังไม่ได้ทำ -> รัน migrate อีกครั้ง
+            "+" คือสิ่งที่ migrate ยังไม่ได้ทำ -> รัน migrate อีกครั้ง
             "-" (มีเกิน) และ "~" (type ต่าง) migrate ไม่แตะ ให้ส่งรายการให้ dev ดู
             ถ้าขึ้น "The database matches the migrations." คือเรียบร้อย
         เปิด /api/health -> ทุกหัวข้อ ok

@@ -28,14 +28,12 @@ class SchemaDiffCommandTest extends TestCase
         Schema::table('students', fn (Blueprint $table) => $table->string('nickname', 30)->nullable());
         Schema::table('imports', fn (Blueprint $table) => $table->dropIndex('idx_imports_status'));
         Schema::create('legacy_reports', fn (Blueprint $table) => $table->id());
-        Schema::create('users', fn (Blueprint $table) => $table->id());
 
         $this->artisan('schema:diff')
             ->expectsOutputToContain('column nickname varchar has no migration')
             ->expectsOutputToContain('index idx_imports_status (status) is missing')
             ->expectsOutputToContain('table has no migration')
-            ->expectsOutputToContain('unused table, migrate drops it')
-            ->expectsOutputToContain('2 difference(s) that migrate fixes.')
+            ->expectsOutputToContain('1 difference(s) that migrate fixes.')
             ->expectsOutputToContain('2 difference(s) remain after migrate')
             ->assertFailed();
     }
