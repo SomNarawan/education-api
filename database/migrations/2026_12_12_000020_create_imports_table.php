@@ -25,7 +25,7 @@ return new class extends TableMigration
         $table->string('imported_by', 150);
         $table->timestamp('started_at')->useCurrent();
         $table->timestamp('completed_at')->nullable();
-        $table->index('import_type_id', 'idx_imports_import_type_id');
+        $table->index(['import_type_id', 'started_at'], 'idx_imports_import_type_started_at');
         $table->index('status', 'idx_imports_status');
         $table->index('imported_by', 'idx_imports_imported_by');
         $table->foreign('import_type_id', 'fk_imports_import_type_import_types')->references('id')->on('import_types');

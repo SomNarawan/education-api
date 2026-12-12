@@ -2,6 +2,7 @@
 
 namespace Tests\Concerns;
 
+use App\Models\Sync;
 use Database\Seeders\MasterDataSeeder;
 use Illuminate\Support\Facades\DB;
 
@@ -28,7 +29,7 @@ trait BuildsSchoolRecords
             'th_short_name' => "ค{$id}",
             'en_short_name' => "F{$id}",
             'status' => 'active',
-            'sync_id' => $id,
+            'sync_id' => $this->fixtureSyncId(Sync::TYPE_SYSTEM_FACULTY),
             ...$this->auditColumns(),
             ...$attributes,
         ]);
@@ -51,7 +52,7 @@ trait BuildsSchoolRecords
             'en_short_name' => "D{$id}",
             'system_faculty_id' => $facultyId,
             'status' => 'active',
-            'sync_id' => $id,
+            'sync_id' => $this->fixtureSyncId(Sync::TYPE_SYSTEM_DEPARTMENT),
             ...$this->auditColumns(),
             ...$attributes,
         ]);
@@ -91,6 +92,23 @@ trait BuildsSchoolRecords
             'updated_at' => now(),
             ...$attributes,
         ]);
+    }
+
+    /**
+     * One sync row per type for the faculties and departments a test inserts
+     * (sync_id is a foreign key to syncs), with its sync type if missing.
+     */
+    protected function fixtureSyncId(int $syncType): int
+    {
+        DB::table('sync_types')->insertOrIgnore(['id' => $syncType, 'sync_type' => "sync type {$syncType}"]);
+
+        $existing = DB::table('syncs')->where('sync_type', $syncType)->where('created_by', 'test')->value('id');
+
+        return (int) ($existing ?? DB::table('syncs')->insertGetId([
+            'sync_type' => $syncType,
+            'status' => 'success',
+            ...$this->auditColumns(),
+        ]));
     }
 
     protected function auditColumns(): array

@@ -15,6 +15,7 @@ return new class extends TableMigration
         $table->string('new_phone', 10)->nullable();
         $table->string('updated_by', 150);
         $table->timestamp('updated_at');
+        $table->index(['student_id', 'updated_at'], 'idx_student_guardian_phone_histories_student_updated');
         $table->foreign('student_id', 'fk_student_guardian_phone_histories_students')->references('id')->on('students');
     }
 };

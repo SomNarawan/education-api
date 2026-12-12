@@ -21,7 +21,7 @@ return new class extends TableMigration
         $table->string('created_by', 255);
         $table->timestamp('updated_at')->nullable();
         $table->string('updated_by', 255);
-        $table->index('sync_type', 'idx_syncs_sync_type');
+        $table->index(['sync_type', 'status'], 'idx_syncs_sync_type_status');
         $table->foreign('sync_type', 'fk_syncs_sync_type_sync_types')->references('id')->on('sync_types');
     }
 };

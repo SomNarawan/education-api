@@ -18,5 +18,7 @@ return new class extends TableMigration
         $table->enum('status', ['active', 'inactive'])->nullable()->default('active');
         $table->integer('sync_id');
         $table->unique('th_name', 'uk_system_faculties_th_name');
+        $table->index('sync_id', 'idx_system_faculties_sync_id');
+        $table->foreign('sync_id', 'fk_system_faculties_sync_syncs')->references('id')->on('syncs');
     }
 };

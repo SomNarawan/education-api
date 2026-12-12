@@ -117,7 +117,7 @@ class StudyPlanSyncTest extends TestCase
         $this->sync()->assertStatus(409);
 
         $this->assertFalse(Storage::disk('local')->exists('data/study_plans/42/courses.json'));
-        $this->assertSame(0, Sync::query()->count());
+        $this->assertSame(0, Sync::query()->where('sync_type', Sync::TYPE_STUDY_PLAN)->count());
     }
 
     public function test_both_ids_are_required(): void
