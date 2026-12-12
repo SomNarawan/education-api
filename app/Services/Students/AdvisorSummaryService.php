@@ -49,10 +49,11 @@ class AdvisorSummaryService
     /**
      * @return list<array{teacher_id: string, teacher_full_name: string|null, student_count: int}>
      */
-    public function advisors(): array
+    public function advisors(?int $departmentId = null): array
     {
         return DB::table('students')
             ->whereNull('deleted_at')
+            ->when($departmentId !== null, fn ($query) => $query->where('system_department_id', $departmentId))
             ->whereNotNull('teacher_id')
             ->where('teacher_id', '<>', '')
             ->groupBy('teacher_id')
@@ -72,15 +73,16 @@ class AdvisorSummaryService
      * The non-deleted students of an advisor, with the columns the overview and
      * the history need.
      */
-    public function studentRows(?string $teacherId): Collection
+    public function studentRows(?string $teacherId, ?int $departmentId = null): Collection
     {
-        $rows = $teacherId === null
+        $rows = $teacherId === null && $departmentId === null
             ? collect()
             : DB::table('students')
                 ->join('student_statuses', 'student_statuses.id', '=', 'students.student_status_id')
                 ->leftJoin('titles', 'titles.id', '=', 'students.title_id')
                 ->whereNull('students.deleted_at')
-                ->where('students.teacher_id', $teacherId)
+                ->when($departmentId !== null, fn ($query) => $query->where('students.system_department_id', $departmentId))
+                ->when($teacherId !== null, fn ($query) => $query->where('students.teacher_id', $teacherId))
                 ->get([
                     'students.id',
                     'students.student_code',
@@ -93,11 +95,17 @@ class AdvisorSummaryService
                     'students.gpax',
                     'students.updated_at',
                     'student_statuses.status_name',
+                    ...($departmentId === null ? [] : ['students.teacher_id', 'students.teacher_full_name']),
                 ]);
 
-        $rows->each(function (object $row): void {
+        $rows->each(function (object $row) use ($departmentId): void {
             $row->full_name_th = trim(($row->title_abbr_th ?? '').($row->first_name_th ?? '').' '.($row->last_name_th ?? ''));
             unset($row->title_abbr_th, $row->first_name_th, $row->last_name_th);
+            if ($departmentId !== null) {
+                $advisorId = (string) ($row->teacher_id ?? '');
+                $name = trim((string) $row->teacher_full_name);
+                $row->advisor_name = $advisorId === '' ? null : ($name === '' ? $advisorId : $name);
+            }
         });
 
         return $rows;
@@ -108,9 +116,9 @@ class AdvisorSummaryService
      * the plan result files of the studying students only. The history of past
      * terms is served separately by AdvisorHistoryService.
      */
-    public function overview(?string $teacherId): array
+    public function overview(?string $teacherId, ?int $departmentId = null): array
     {
-        $rows = $this->studentRows($teacherId);
+        $rows = $this->studentRows($teacherId, $departmentId);
 
         $totals = ['all' => 0, 'studying' => 0, 'graduated' => 0, 'retired' => 0, 'other' => 0];
         $studyingGpax = $this->emptyRanges();
@@ -123,6 +131,8 @@ class AdvisorSummaryService
         $offPlanStudents = [];
         $unitReviewStudents = [];
         $usingImport = false;
+        $advisorsByPlan = [];
+        $showAdvisorBreakdown = $departmentId !== null && $teacherId === null;
 
         foreach ($rows as $row) {
             $kind = $this->statusKind((string) $row->status_name);
@@ -153,7 +163,10 @@ class AdvisorSummaryService
                 'gpax' => $row->gpax === null ? null : (float) $row->gpax,
                 'status' => $kind,
             ];
-            $byEntryYear[$year]['students'][] = $student;
+            $advisorId = $showAdvisorBreakdown ? (string) ($row->teacher_id ?? '') : '';
+            $byEntryYear[$year]['students'][] = $showAdvisorBreakdown && $kind === 'studying'
+                ? [...$student, 'teacher_id' => $advisorId === '' ? null : $advisorId]
+                : $student;
 
             if ($kind !== 'studying' && $kind !== 'graduated') {
                 continue;
@@ -188,9 +201,20 @@ class AdvisorSummaryService
                 }
                 $planStatus[$plan] = ($planStatus[$plan] ?? 0) + 1;
                 $byEntryYear[$year]['plan'][$plan] = ($byEntryYear[$year]['plan'][$plan] ?? 0) + 1;
+                if ($showAdvisorBreakdown) {
+                    $advisorsByPlan[$advisorId] ??= [
+                        'teacher_id' => $advisorId === '' ? null : (string) $advisorId,
+                        'teacher_full_name' => $advisorId === '' ? null : $row->teacher_full_name,
+                        'studying' => 0, 'plan' => $this->emptyPlanStatus(),
+                    ];
+                    $advisorsByPlan[$advisorId]['teacher_full_name'] ??= $advisorId === '' ? null : $row->teacher_full_name;
+                    $advisorsByPlan[$advisorId]['studying']++;
+                    $advisorsByPlan[$advisorId]['plan'][$plan] = ($advisorsByPlan[$advisorId]['plan'][$plan] ?? 0) + 1;
+                }
                 if ($plan === self::PLAN_OFF) {
                     $offPlanStudents[] = [...$student, 'plan_status' => self::PLAN_OFF,
                         'latest_grade_term' => $this->history->latestTermOf((int) $row->id),
+                        ...($departmentId === null ? [] : ['advisor_name' => $row->advisor_name]),
                         ...AdvisorHistoryService::pendingDetails($pending), 'unassessed_courses' => $assessment['unassessed']];
                 }
             } else {
@@ -207,7 +231,9 @@ class AdvisorSummaryService
             'teacher_id' => $teacherId,
             'teacher_full_name' => $teacherId === null
                 ? null
-                : DB::table('students')->where('teacher_id', $teacherId)->value('teacher_full_name'),
+                : DB::table('students')->where('teacher_id', $teacherId)
+                    ->when($departmentId !== null, fn ($query) => $query->where('system_department_id', $departmentId))
+                    ->value('teacher_full_name'),
             'totals' => $totals,
             'studying_gpax' => $studyingGpax,
             'graduated_gpax' => $graduatedGpax,
@@ -227,6 +253,7 @@ class AdvisorSummaryService
                 'gpax_missing' => $gpaxMissing,
             ],
             'blocks' => $this->pendingBlocks($planStatus, $usingImport),
+            ...($showAdvisorBreakdown ? ['advisor_breakdown' => array_values($advisorsByPlan)] : []),
         ];
     }
 
@@ -254,10 +281,10 @@ class AdvisorSummaryService
         return [self::PLAN_ON => 0, self::PLAN_OFF => 0, self::PLAN_UNKNOWN => 0];
     }
 
-    public function gpaxStudents(?string $teacherId, string $range): array
+    public function gpaxStudents(?string $teacherId, string $range, ?int $departmentId = null): array
     {
         $students = [];
-        foreach ($this->studentRows($teacherId) as $row) {
+        foreach ($this->studentRows($teacherId, $departmentId) as $row) {
             if ($row->status_name !== Status::STUDYING || $this->rangeOf($row->gpax) !== $range) {
                 continue;
             }
@@ -286,6 +313,18 @@ class AdvisorSummaryService
         }
 
         return $pending === null || ! empty($pending['unassessed']) ? self::PLAN_UNKNOWN : self::PLAN_ON;
+    }
+
+    /** The current plan result used by the Advisor Dashboard's warehouse sync. */
+    public function currentPlanAssessment(int $studentId, string $studentCode, int $studyPlanId): array
+    {
+        $assessment = $this->pendingCoursesOf($studentId, $studentCode, $studyPlanId);
+
+        return [
+            'status' => $this->planStatusOf($assessment),
+            'assessed' => $assessment !== null,
+            'courses' => $assessment['confirmed'] ?? [],
+        ];
     }
 
     private function pendingCoursesOf(int $studentId, string $studentCode, int $studyPlanId): ?array

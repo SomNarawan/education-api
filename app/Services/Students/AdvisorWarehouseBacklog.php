@@ -7,15 +7,21 @@ use RuntimeException;
 
 class AdvisorWarehouseBacklog
 {
+    public function __construct(private readonly AdvisorEducationWarehouse $education) {}
+
     public function sourceStatus(): string
     {
-        if (! config('database.connections.advisor_dw.url')) {
+        if (! config('database.connections.advisor_dw.host')) {
             return 'not_configured';
         }
 
         try {
             $db = DB::connection('advisor_dw');
             $db->selectOne('SELECT 1');
+
+            if ($this->education->hasSnapshot()) {
+                return 'ready';
+            }
 
             if (! $db->getSchemaBuilder()->hasTable('advisor_dashboard_sync_state')) {
                 return 'awaiting_sync';
@@ -42,6 +48,9 @@ class AdvisorWarehouseBacklog
         ];
         if ($authorizedStudentCodes === []) {
             return $result;
+        }
+        if ($this->education->hasSnapshot()) {
+            return $this->education->summarize($authorizedStudentCodes, $result);
         }
 
         $db = DB::connection('advisor_dw');

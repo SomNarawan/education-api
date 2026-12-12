@@ -23,6 +23,8 @@ class AdvisorSummaryTest extends TestCase
 
     private const HISTORY_URL = self::URL.'/history';
 
+    private const DEPARTMENT_URL = 'http://localhost/api/students/department-dashboard';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -82,6 +84,133 @@ class AdvisorSummaryTest extends TestCase
             $data['studying_gpax'],
         );
         $this->assertArrayNotHasKey('advisors', $data);
+    }
+
+    public function test_department_dashboard_requires_the_department_head_in_teacher_mode(): void
+    {
+        foreach ([
+            $this->headersFor(['teacher'], 'teacher', 'fengone', 1),
+            $this->headersFor(['teacher', 'admin', 'department_head'], 'admin', 'fengone', 1),
+            $this->headersFor(['teacher', 'department_head'], 'teacher', 'fengone'),
+        ] as $headers) {
+            foreach (['', '/history', '/history/2022/1', '/gpax/range_2_00_3_24'] as $path) {
+                $this->getJson(self::DEPARTMENT_URL.$path, $headers)->assertForbidden();
+            }
+        }
+    }
+
+    public function test_department_dashboard_scopes_counts_and_student_details_to_the_heads_department_and_selected_advisor(): void
+    {
+        $this->insertDepartment(2);
+        $this->insertSchoolStudent([
+            'student_code' => '15', 'teacher_id' => 'outside-only', 'teacher_full_name' => 'Outside advisor',
+            'system_department_id' => 2, 'student_status_id' => 1, 'entry_year' => 2022, 'gpax' => 3.00,
+        ]);
+        DB::table('students')->where('student_code', '2')->update(['system_department_id' => 2]);
+
+        foreach (['1', '2', '11'] as $code) {
+            Storage::disk('local')->put("data/grade_attempts/$code.json", json_encode(['grade_attempts' => [[
+                'student_code' => $code, 'academic_year' => 2022, 'study_year' => 1, 'semester_order' => 1,
+                'course_code' => '00000001', 'enrollment_type' => 'credit', 'credit' => 3, 'grade_letter' => 'A', 'grade_point' => 4,
+            ]]]));
+        }
+
+        $headers = $this->headersFor(['teacher', 'department_head'], 'teacher', 'fengone', 1);
+        $all = $this->getJson(self::DEPARTMENT_URL.'?department_id=2', $headers)->assertOk()
+            ->assertJsonPath('data.totals.all', 12)->assertJsonPath('data.totals.studying', 9)->json('data');
+        $this->assertEqualsCanonicalizing(['fengone', 'fengtwo'], array_column($all['advisors'], 'teacher_id'));
+        $breakdown = collect($all['advisor_breakdown'])->keyBy('teacher_id');
+        $this->assertSame(7, $breakdown['fengone']['studying']);
+        $this->assertSame(1, $breakdown['fengtwo']['studying']);
+        $this->assertSame(1, $breakdown['']['studying']);
+        $this->assertSame($all['plan_status']['unknown'], $breakdown->sum('plan.unknown'));
+
+        $this->getJson(self::DEPARTMENT_URL.'?teacher_id=fengone', $headers)->assertOk()
+            ->assertJsonPath('data.totals.all', 9);
+        $this->getJson(self::DEPARTMENT_URL.'?teacher_id=outside-only', $headers)->assertOk()
+            ->assertJsonPath('data.totals.all', 0)->assertJsonPath('data.teacher_full_name', null);
+
+        $this->getJson(self::DEPARTMENT_URL.'/history', $headers)->assertOk()
+            ->assertJsonPath('data.history_coverage.with_grades', 2);
+        $this->getJson(self::DEPARTMENT_URL.'/history?teacher_id=fengone', $headers)->assertOk()
+            ->assertJsonPath('data.history_coverage.with_grades', 1);
+        $term = $this->getJson(self::DEPARTMENT_URL.'/history/2022/1?teacher_id=fengone', $headers)->assertOk()->json('data.students');
+        $this->assertSame(['1'], array_column($term, 'student_code'));
+        $this->assertSame('อาจารย์หนึ่ง', $term[0]['advisor_name']);
+        $gpax = $this->getJson(self::DEPARTMENT_URL.'/gpax/range_2_00_3_24?teacher_id=fengone', $headers)->assertOk()->json('data.students');
+        $this->assertSame(['3'], array_column($gpax, 'student_code'));
+    }
+
+    public function test_department_advisor_trends_use_annual_regular_terms_and_department_membership(): void
+    {
+        $this->insertDepartment(2);
+        DB::table('students')->where('student_code', '2')->update(['system_department_id' => 2]);
+        DB::table('students')->where('student_code', '1')->update(['study_plan_id' => 3]);
+        Storage::disk('local')->put('data/study_plan/1.json', json_encode(['curriculum_plan_id' => 3, 'data' => [[
+            'course_code' => '00000001', 'credit' => 3, 'plan_study_year' => 1, 'plan_semester_order' => 1,
+        ]]]));
+
+        foreach ([
+            '1' => [[2022, 1, 'F'], [2023, 1, 'F'], [2024, 1, 'A']],
+            '2' => [[2024, 1, 'A']],
+            '3' => [[2021, 1, 'A'], [2025, 3, 'A']],
+            '11' => [[2024, 1, 'A'], [2024, 2, 'A']],
+            '13' => [[2024, 1, 'A']],
+        ] as $code => $terms) {
+            Storage::disk('local')->put("data/grade_attempts/$code.json", json_encode(['grade_attempts' => array_map(
+                fn (array $term) => [
+                    'student_code' => (string) $code, 'academic_year' => $term[0], 'study_year' => 1,
+                    'semester_order' => $term[1], 'course_code' => '00000001', 'enrollment_type' => 'credit',
+                    'credit' => 3, 'grade_letter' => $term[2], 'grade_point' => $term[2] === 'A' ? 4 : 0,
+                ],
+                $terms,
+            )]));
+        }
+
+        $headers = $this->headersFor(['teacher', 'department_head'], 'teacher', 'fengone', 1);
+        $trends = $this->getJson(self::DEPARTMENT_URL.'/history', $headers)->assertOk()->json('data.advisor_trends');
+        $this->assertSame([2022, 2023, 2024, 2024], array_column($trends, 'academic_year'));
+        $this->assertSame([1, 1, 1, 2], array_column($trends, 'semester_order'));
+        $this->assertSame(1, $trends[0]['advisors'][0]['off_plan']);
+        $this->assertSame(1, $trends[1]['advisors'][0]['off_plan']);
+        $latestFirstTerm = collect($trends[2]['advisors'])->keyBy('teacher_id');
+        $this->assertEqualsCanonicalizing(['fengone', 'fengtwo'], $latestFirstTerm->keys()->all());
+        $this->assertSame(1, $latestFirstTerm['fengone']['on_plan']);
+        $this->assertSame(0, $latestFirstTerm['fengone']['unknown']);
+        $this->assertSame(1, $latestFirstTerm['fengtwo']['unknown']);
+        $this->assertSame(['fengtwo'], array_column($trends[3]['advisors'], 'teacher_id'));
+        $this->getJson(self::DEPARTMENT_URL.'/history?teacher_id=fengone', $headers)->assertOk()
+            ->assertJsonMissingPath('data.advisor_trends');
+        $this->assertArrayNotHasKey('advisor_trends', $this->history());
+    }
+
+    public function test_department_advisor_rosters_match_the_active_student_counts(): void
+    {
+        $this->insertDepartment(2);
+        foreach ([
+            ['15', '', 1, 1, null],
+            ['16', null, 2, 1, null],
+            ['17', '', 1, 2, null],
+            ['18', '', 1, 1, now()],
+        ] as [$code, $teacherId, $departmentId, $statusId, $deletedAt]) {
+            $this->insertSchoolStudent([
+                'student_code' => $code, 'teacher_id' => $teacherId, 'system_department_id' => $departmentId,
+                'student_status_id' => $statusId, 'deleted_at' => $deletedAt,
+            ]);
+        }
+
+        $headers = $this->headersFor(['teacher', 'department_head'], 'teacher', 'fengone', 1);
+        $overview = $this->getJson(self::DEPARTMENT_URL, $headers)->assertOk()->json('data');
+        $students = collect($overview['by_entry_year'])->flatMap(fn (array $year) => $year['students']);
+        $rosters = $students->filter(fn (array $student) => array_key_exists('teacher_id', $student))->groupBy('teacher_id');
+        foreach ($overview['advisor_breakdown'] as $advisor) {
+            $this->assertSame($advisor['studying'], $rosters[$advisor['teacher_id'] ?? '']->count());
+        }
+        $this->assertEqualsCanonicalizing(['13', '15'], $rosters['']->pluck('student_code')->all());
+        $this->assertEqualsCanonicalizing(['1', '2', '3', '4', '5', '6', '7', '8'], $rosters['fengone']->pluck('student_code')->all());
+        $this->assertSame(['11'], $rosters['fengtwo']->pluck('student_code')->all());
+        $this->getJson(self::DEPARTMENT_URL.'?teacher_id=fengone', $headers)->assertOk()
+            ->assertJsonMissingPath('data.by_entry_year.0.students.0.teacher_id');
     }
 
     public function test_annual_gpa_is_credit_weighted_includes_summer_and_later_passes_do_not_rewrite_history(): void
@@ -252,6 +381,38 @@ class AdvisorSummaryTest extends TestCase
         // The latest term with grades of each off-plan student is part of the overview.
         $this->assertSame(['academic_year' => 2022, 'semester_order' => 2, 'term_label' => '2565 ภาคปลาย'], $student['latest_grade_term']);
         $this->assertSame(1, $data['plan_status']['off_plan']);
+        $this->assertArrayNotHasKey('advisor_name', $student);
+
+        $headers = $this->headersFor(['teacher', 'department_head'], 'teacher', 'fengone', 1);
+        $this->getJson(self::DEPARTMENT_URL.'?teacher_id=fengone', $headers)->assertOk()
+            ->assertJsonPath('data.off_plan_students.0.advisor_name', 'อาจารย์หนึ่ง');
+    }
+
+    public function test_advisor_matches_elective_prerequisites_only_when_the_course_version_is_unambiguous(): void
+    {
+        DB::table('students')->where('student_code', '1')->update(['study_plan_id' => 3]);
+        $direct = ['course_code' => '02204499', 'subject_id' => 11, 'subject_version' => 65];
+        $elective = ['course_code' => '01361101', 'subject_id' => 12, 'subject_version' => 65];
+        $ambiguous = ['course_code' => '01355108', 'subject_id' => 13, 'subject_version' => 63];
+        $slot = ['requirement_unit' => 'credit'];
+        $files = Storage::disk('local');
+        $files->put('data/study_plan/1.json', json_encode(['curriculum_plan_id' => 3, 'data' => [
+            [...$slot, ...$direct],
+            [...$slot, 'course_code' => 'FREE', 'courses' => [$elective, $ambiguous]],
+            [...$slot, 'course_code' => '013xxxxx', 'courses' => [$elective, [...$ambiguous, 'subject_id' => 14, 'subject_version' => 66]]],
+        ]]));
+        $files->put('data/enrollments_not_pass/1.json', json_encode(array_map(
+            fn (array $course): array => ['course_code' => $course['course_code'], 'grade_letter' => 'F', 'enrollment_type' => 'credit'],
+            [$direct, $elective, $ambiguous],
+        )));
+
+        $pending = $this->getJson(self::URL, $this->headersFor(['teacher'], 'teacher', 'fengone'))
+            ->assertOk()->json('data.off_plan_students.0.pending_courses');
+        $courses = array_column($pending, null, 'course_code');
+        $this->assertSame(11, $courses['02204499']['subject_id']);
+        $this->assertSame(12, $courses['01361101']['subject_id']);
+        $this->assertSame(65, $courses['01361101']['subject_version']);
+        $this->assertArrayNotHasKey('subject_id', $courses['01355108']);
     }
 
     public function test_dashboard_compares_internship_hours_with_the_plan_and_keeps_other_pending_courses(): void
@@ -660,7 +821,7 @@ class AdvisorSummaryTest extends TestCase
      * @param  list<string>  $roles
      * @return array<string, string>
      */
-    private function headersFor(array $roles, string $currentRole, ?string $nontriId): array
+    private function headersFor(array $roles, string $currentRole, ?string $nontriId, ?int $departmentId = null): array
     {
         $claims = [
             'role' => $roles,
@@ -672,6 +833,9 @@ class AdvisorSummaryTest extends TestCase
 
         if ($nontriId !== null) {
             $claims['nontri_id'] = $nontriId;
+        }
+        if ($departmentId !== null) {
+            $claims['department_id'] = $departmentId;
         }
 
         return ['Authorization' => 'Bearer '.app(JwtIssuer::class)->issue($claims)];

@@ -70,7 +70,7 @@ class AdvisorDashboardWarehouseTest extends TestCase
     public function test_sources_distinguish_cmis_connection_and_a_warehouse_waiting_for_sync(): void
     {
         $url = '/api/students/advisor-dashboard/source-status/';
-        config(['cmis.url' => null, 'database.connections.advisor_dw.url' => null]);
+        config(['cmis.url' => null, 'database.connections.advisor_dw.host' => null]);
         $this->asStaff(['teacher'])->getJson($url.'warehouse')->assertOk()->assertJsonPath('data.status', 'not_configured');
         $this->getJson($url.'cmis')->assertOk()->assertJsonPath('data.status', 'not_configured');
 
@@ -131,7 +131,7 @@ class AdvisorDashboardWarehouseTest extends TestCase
 
         config(['database.connections.advisor_dw' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
         $db = DB::connection('advisor_dw');
-        config(['database.connections.advisor_dw.url' => 'configured-for-test']);
+        config(['database.connections.advisor_dw.host' => 'configured-for-test']);
 
         $db->unprepared("
             CREATE TABLE dim_student (student_key INT, student_code VARCHAR(10));

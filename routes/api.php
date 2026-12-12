@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\AdvisorDashboardController;
 use App\Http\Controllers\Api\AdvisorSummaryController;
 use App\Http\Controllers\Api\CurriculumCategoryController;
 use App\Http\Controllers\Api\DataImportController;
+use App\Http\Controllers\Api\DepartmentDashboardController;
 use App\Http\Controllers\Api\GradeCalculationController;
 use App\Http\Controllers\Api\GradeImportController;
 use App\Http\Controllers\Api\HealthController;
@@ -108,6 +109,8 @@ Route::prefix('students')->group(function (): void {
         ->whereIn('source', ['cmis', 'warehouse']);
     Route::post('/advisor-dashboard/prerequisites', [AdvisorDashboardController::class, 'prerequisites'])
         ->middleware('throttle:30,1');
+    Route::match(['get', 'post'], '/advisor-dashboard/warehouse-sync', [AdvisorDashboardController::class, 'warehouseSync'])
+        ->middleware('role:teacher,admin');
     Route::get('/advisor-dashboard/v2/course-backlog', [AdvisorDashboardController::class, 'warehouseBacklog']);
     Route::get('/advisor-summary', [AdvisorSummaryController::class, 'overview']);
     Route::get('/advisor-summary/gpax/{range}', [AdvisorSummaryController::class, 'gpaxStudents'])
@@ -115,6 +118,14 @@ Route::prefix('students')->group(function (): void {
     Route::get('/advisor-summary/history', [AdvisorSummaryController::class, 'history']);
     Route::get('/advisor-summary/history/{academicYear}/{semester}', [AdvisorSummaryController::class, 'termStudents'])
         ->whereNumber(['academicYear', 'semester']);
+
+    Route::prefix('department-dashboard')->controller(DepartmentDashboardController::class)->group(function (): void {
+        Route::get('/', 'overview');
+        Route::get('/gpax/{range}', 'gpaxStudents')
+            ->whereIn('range', [AdvisorSummaryService::RANGE_HIGH, AdvisorSummaryService::RANGE_GOOD, AdvisorSummaryService::RANGE_WARNING, AdvisorSummaryService::RANGE_RISK, AdvisorSummaryService::NO_GPAX]);
+        Route::get('/history', 'history');
+        Route::get('/history/{academicYear}/{semester}', 'termStudents')->whereNumber(['academicYear', 'semester']);
+    });
 
     Route::get('/{id}/academic-overview', [StudentJsonDataController::class, 'academicOverview'])
         ->whereNumber('id');

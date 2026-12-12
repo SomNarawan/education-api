@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Student;
 use App\Services\External\CmisService;
 use App\Services\Students\AdvisorWarehouseBacklog;
+use App\Services\Students\AdvisorWarehouseSync;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,6 +46,19 @@ class AdvisorDashboardController extends Controller
         ]);
     }
 
+    public function warehouseSync(Request $request, AdvisorWarehouseSync $sync): JsonResponse
+    {
+        try {
+            $status = $request->isMethod('POST') ? $sync->requestUpdate() : $sync->status();
+
+            return ApiResponse::success([
+                'status' => $status,
+            ], status: in_array($status, ['queued', 'running'], true) ? 202 : 200);
+        } catch (RuntimeException) {
+            return ApiResponse::error('ขออัปเดตฐานข้อมูลรายงานไม่สำเร็จ', 503, code: 'ADVISOR_SYNC_UNAVAILABLE');
+        }
+    }
+
     public function warehouseBacklog(Request $request, AdvisorWarehouseBacklog $warehouse): JsonResponse
     {
         $validated = $request->validate(['scope' => ['sometimes', 'in:advisor,department']]);
@@ -69,7 +83,7 @@ class AdvisorDashboardController extends Controller
             $students->where('teacher_id', $teacherId);
         }
 
-        if (! config('database.connections.advisor_dw.url')) {
+        if (! config('database.connections.advisor_dw.host')) {
             return ApiResponse::error('ยังไม่ได้เชื่อมต่อฐานข้อมูลรายงาน', 503);
         }
 

@@ -46,7 +46,11 @@ return [
 
         'advisor_dw' => [
             'driver' => 'mysql',
-            'url' => env('ADVISOR_DW_URL'),
+            'host' => env('ADVISOR_DW_HOST', ''),
+            'port' => env('ADVISOR_DW_PORT', '3306'),
+            'database' => env('ADVISOR_DW_DATABASE', 'student_dw'),
+            'username' => env('ADVISOR_DW_USERNAME', ''),
+            'password' => env('ADVISOR_DW_PASSWORD', ''),
             'charset' => 'utf8mb4',
             'collation' => 'utf8mb4_unicode_ci',
             'prefix' => '',

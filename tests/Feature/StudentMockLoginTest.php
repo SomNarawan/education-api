@@ -78,6 +78,32 @@ class StudentMockLoginTest extends TestCase
         $this->withToken($this->token(['student']))->getJson('/api/me')->assertOk();
     }
 
+    public function test_existing_advisor_has_department_head_permission_only_in_local_mock_login(): void
+    {
+        config(['mock_login.enabled' => true]);
+        $this->app->instance('env', 'local');
+        $this->getJson('/api/mock-login/search?q=mock-department-head')->assertOk()->assertExactJson([]);
+        $this->withToken($this->teacherLoginToken('fengvry'))->getJson('/api/me')->assertOk()
+            ->assertJsonPath('data.role', ['teacher', 'admin', 'department_head'])
+            ->assertJsonPath('data.current_role', 'teacher')
+            ->assertJsonPath('data.department_id', 1);
+
+        $this->withToken($this->teacherLoginToken('mock-teacher?department_head=1'))->getJson('/api/me')->assertOk()
+            ->assertJsonPath('data.role', ['teacher']);
+
+        $this->app->instance('env', 'production');
+        $this->withToken($this->teacherLoginToken('fengvry'))->getJson('/api/me')->assertOk()
+            ->assertJsonPath('data.role', ['teacher', 'admin']);
+    }
+
+    private function teacherLoginToken(string $teacher): string
+    {
+        $response = $this->get('/api/mock-login/system-teacher/'.$teacher)->assertRedirect();
+        parse_str((string) parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
+
+        return $query['token'];
+    }
+
     /**
      * @param  list<string>  $roles
      */

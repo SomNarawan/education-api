@@ -40,27 +40,27 @@ class AdvisorHistoryService
      * GPA by study year and the plan status counts per term. The students of a
      * term are not part of it: they are loaded when a term is opened.
      */
-    public function summarize(Collection $students): array
+    public function summarize(Collection $students, bool $includeAdvisorTrends = false): array
     {
         if (app()->environment('testing')) {
-            return $this->split($this->calculate($students))[0];
+            return $this->split($this->calculate($students), $includeAdvisorTrends ? $students : null)[0];
         }
 
-        $key = $this->cacheKey($students);
+        $key = $this->cacheKey($students, $includeAdvisorTrends);
 
-        return Cache::get($key.':summary') ?? $this->store($students, $key);
+        return Cache::get($key.':summary') ?? $this->store($students, $key, $includeAdvisorTrends);
     }
 
     /** The students of one term, with their plan status and the courses still missing at that term. */
-    public function termStudents(Collection $students, int $academicYear, int $semester): array
+    public function termStudents(Collection $students, int $academicYear, int $semester, bool $includeAdvisorTrends = false): array
     {
         if (app()->environment('testing')) {
             return $this->split($this->calculate($students))[1]["{$academicYear}-{$semester}"] ?? [];
         }
 
-        $key = $this->cacheKey($students);
+        $key = $this->cacheKey($students, $includeAdvisorTrends);
         if (! Cache::has($key.':summary')) {
-            $this->store($students, $key);
+            $this->store($students, $key, $includeAdvisorTrends);
         }
 
         return Cache::get($key.":term:{$academicYear}-{$semester}", []);
@@ -88,14 +88,14 @@ class AdvisorHistoryService
             'term_label' => ($year + 543).' '.$this->semesterName($latest['attempt'], $semester)];
     }
 
-    private function cacheKey(Collection $students): string
+    private function cacheKey(Collection $students, bool $includeAdvisorTrends): string
     {
-        return 'advisor-history:v6:'.hash('sha256', $students->toJson());
+        return 'advisor-history:v6:'.hash('sha256', $students->toJson()).($includeAdvisorTrends ? ':department-trends' : '');
     }
 
-    private function store(Collection $students, string $key): array
+    private function store(Collection $students, string $key, bool $includeAdvisorTrends): array
     {
-        [$summary, $termStudents] = $this->split($this->calculate($students));
+        [$summary, $termStudents] = $this->split($this->calculate($students), $includeAdvisorTrends ? $students : null);
         $ttl = now()->addSeconds($this->units->lookupFailed ? 15 : 300);
         foreach ($termStudents as $termKey => $list) {
             Cache::put("{$key}:term:{$termKey}", $list, $ttl);
@@ -108,7 +108,7 @@ class AdvisorHistoryService
     /**
      * @return array{0: array<string, mixed>, 1: array<string, list<array<string, mixed>>>}
      */
-    private function split(array $full): array
+    private function split(array $full, ?Collection $advisorStudents = null): array
     {
         $termStudents = [];
         $terms = [];
@@ -118,7 +118,55 @@ class AdvisorHistoryService
             $terms[] = $term;
         }
 
-        return [[...$full, 'academic_terms' => $terms], $termStudents];
+        $summary = [...$full, 'academic_terms' => $terms];
+        if ($advisorStudents !== null) {
+            $summary['advisor_trends'] = $this->advisorTrends($terms, $termStudents, $advisorStudents);
+        }
+
+        return [$summary, $termStudents];
+    }
+
+    private function advisorTrends(array $terms, array $termStudents, Collection $students): array
+    {
+        $regularTerms = array_values(array_filter($terms, fn (array $term) => in_array(
+            $term['semester_order'], [StudySemester::FIRST, StudySemester::SECOND], true,
+        )));
+        if ($regularTerms === []) {
+            return [];
+        }
+
+        $latestYear = $regularTerms[array_key_last($regularTerms)]['academic_year'];
+        $advisorIds = $students->pluck('teacher_id', 'id');
+        $counts = ['on_plan' => 0, 'off_plan' => 0, 'unknown' => 0, 'curriculum_unavailable' => 0];
+        $trends = [];
+
+        foreach ($regularTerms as $term) {
+            $year = $term['academic_year'];
+            if ($year < $latestYear - 2) {
+                continue;
+            }
+
+            $semester = $term['semester_order'];
+            $byAdvisor = [];
+            foreach ($termStudents["{$year}-{$semester}"] as $student) {
+                $teacherId = (string) ($advisorIds[$student['id']] ?? '');
+                $status = $student['plan_status'];
+                if ($teacherId === '' || ! array_key_exists($status, $counts)) {
+                    continue;
+                }
+                $byAdvisor[$teacherId] ??= ['teacher_id' => $teacherId, ...$counts];
+                $byAdvisor[$teacherId][$status]++;
+            }
+
+            $trends[] = [
+                'academic_year' => $year,
+                'semester_order' => $semester,
+                'semester_name' => StudySemester::nameTh($semester),
+                'advisors' => array_values($byAdvisor),
+            ];
+        }
+
+        return $trends;
     }
 
     /** The study plan of a student: the shared copy of the plan, or the old per-student file. */
@@ -191,10 +239,13 @@ class AdvisorHistoryService
                     $direct[] = $id;
                 }
             }
-            $matches = $direct ?: $matches;
             $subjectSlot = count($direct) === 1 ? $slots[$direct[0]] : null;
+            if ($direct === []) {
+                $subjectSlot = $this->electivePrerequisiteSubject($identity, array_intersect_key($slots, array_flip($matches)));
+            }
             $row = $this->withPrerequisiteSubject($row, $subjectSlot);
             $pending[$index] = $row;
+            $matches = $direct ?: $matches;
             $reviewed = array_intersect($matches, array_keys($reviews));
             $ambiguousUnit = $unit === null || ($matches === [] && $unit === 'credit'
                 && (isset($nonCreditAttempts[$identity]) || ($identity === '-' && $nonCreditAttempts !== [])));
@@ -240,6 +291,22 @@ class AdvisorHistoryService
         }
 
         return ['confirmed' => $confirmed, 'unassessed' => $unassessed, 'used_import' => false];
+    }
+
+    private function electivePrerequisiteSubject(string $code, array $slots): ?array
+    {
+        $matches = [];
+        foreach ($slots as $slot) {
+            foreach (($slot['courses'] ?? []) as $option) {
+                if (! is_array($option) || ($option['course_code'] ?? null) !== $code || (int) ($option['subject_id'] ?? 0) < 1) {
+                    continue;
+                }
+                $key = (int) $option['subject_id'].':'.($option['subject_version'] ?? '');
+                $matches[$key] = $option;
+            }
+        }
+
+        return count($matches) === 1 ? reset($matches) : null;
     }
 
     private function withPrerequisiteSubject(array $row, ?array $slot): array

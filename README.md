@@ -563,9 +563,19 @@ erDiagram
 ## Advisor Dashboard กับ student_dw
 
 `GET /api/students/advisor-dashboard/v2/course-backlog` ใช้สำหรับตรวจยอดกับข้อมูลที่ sync เข้า
-`student_dw` เวอร์ชัน 1.1 ตั้งค่า `ADVISOR_DW_URL` เป็น MySQL connection URL ของบัญชีอ่านอย่างเดียว
+`student_dw` เวอร์ชัน 1.1 ตั้งค่า `ADVISOR_DW_HOST`, `ADVISOR_DW_PORT`, `ADVISOR_DW_DATABASE`,
+`ADVISOR_DW_USERNAME`, `ADVISOR_DW_PASSWORD` ด้วยค่าฐานรายงานของแต่ละ environment
 และให้ Education API เข้าถึง host ของฐานรายงานได้ หน้า Advisor ปัจจุบันยังใช้ข้อมูลจาก
 `/api/students/advisor-summary` เป็นค่าหลักจนกว่าจะเทียบยอดกับข้อมูลที่ sync แล้ว
+
+ตั้งค่าชุดเดียวกันได้ทั้งในเครื่องและบน server
+
+- ในเครื่องที่ใช้ MySQL ของ Compose ตัวเดียวกับ Education และมี `student_dw` อยู่ใน MySQL ตัวนั้น ให้ใช้
+  `ADVISOR_DW_HOST=mysql` และพอร์ต `3306` หากรันฐานรายงานแยก ให้ใช้ host หรือชื่อ service ที่ container
+  `backend` เข้าถึงได้ ใส่ค่าใน `.env.localdeploy` แล้วสร้าง container `backend` ใหม่เพื่อรับค่าที่เปลี่ยน
+- บน server ให้ตั้งค่าสำหรับ MySQL ของสภาพแวดล้อมนั้นผ่าน environment ของ Education API
+  โดยใช้เพียงชื่อ host ใน `ADVISOR_DW_HOST` และแยกพอร์ตไว้ที่ `ADVISOR_DW_PORT`
+- เว้น `ADVISOR_DW_HOST` ว่างได้ ถ้าสภาพแวดล้อมนั้นยังไม่มีฐานรายงาน สถานะจะแสดงว่า **ยังไม่ได้ตั้งค่า**
 
 | พารามิเตอร์ | ข้อมูลที่ API คืน |
 |---|---|
@@ -577,12 +587,25 @@ erDiagram
 
 - ตารางวิชาค้างใช้รหัสวิชาเป็นแกน นับคนหนึ่งครั้งต่อวิชาและรุ่น คนเดียวกันอาจมีทั้ง F และ W
 - สัดส่วนตามแผนใช้รายชื่อนิสิตปัจจุบันจาก Education เป็นฐาน นับหนึ่งสถานะต่อคนจาก snapshot ล่าสุด คนที่ยังไม่มีผลอยู่ในรอประเมิน
-- งาน sync ต้องเชื่อม `dim_student.student_code` กับ Education โดยตรง อัปเดต snapshot ตามภาคเรียน และสร้าง `fact_student_plan` จากแผนที่ถึงกำหนดกับประวัติลงทะเบียน พร้อมแทนที่แถวของแผนเดิมเมื่อมีการเปลี่ยนแผน
+- งาน sync ใน Education ใช้ผลตรวจตามแผนชุดเดียวกับหน้าอาจารย์ รวมรายวิชาค้างที่มีรหัสวิชาและสถานะล่าสุดของนิสิตกำลังศึกษา แล้วบันทึกในตารางรายงานของ Advisor ใน `student_dw` ตารางชุดนี้อยู่คู่กับข้อมูลประวัติของคลังรุ่น 1.1
 - คอลัมน์วิชาที่ต้องเรียนก่อนอ่านเงื่อนไขตาม `subject_id` ของเวอร์ชันที่อยู่ในแผน หน้าเว็บเรียก `POST /api/students/advisor-dashboard/prerequisites` ให้ Education ดึงจาก CMIS เป็นชุด
 
-`GET /api/students/advisor-dashboard/source-status/{source}` ตรวจ CMIS ด้วย endpoint เงื่อนไขรายวิชา
-และตรวจฐานรายงานด้วยการเชื่อมต่อจริง เมื่อ sync ข้อมูลจาก Education สำเร็จทั้งชุด ให้ผู้ดูแลกระบวนการ sync
-อัปเดตแถว `source = 'education'` ในตารางสถานะต่อไปนี้หลัง commit ข้อมูลรายงานเรียบร้อย
+### ใช้งานรีเฟรชข้อมูลจาก Education
+
+ให้ผู้ดูแลฐานรัน `database/sql/advisor_education_sync.sql` บน `student_dw` แล้วให้สิทธิ์กับบัญชี `ADVISOR_DW_USERNAME` ดังนี้
+
+- `SELECT`, `INSERT`, `UPDATE`, `DELETE` บน `advisor_education_students`
+- `SELECT`, `UPDATE` บน `advisor_education_sync`
+
+งานนี้ใช้คิวเดียวกับการนำเข้าเกรดใน Education ซึ่งต้องเข้าถึงไฟล์ข้อมูลเกรดชุดเดียวกับ API สำหรับสภาพแวดล้อมที่รัน worker เอง ตั้ง `retry_after` ให้มากกว่า 900 วินาที Compose ของ Education ตั้งไว้แล้ว
+
+เมื่อกด **รีเฟรชข้อมูล** Education จะโหลดข้อมูลหน้าเว็บและส่งงาน sync ผ่าน `POST /api/students/advisor-dashboard/warehouse-sync` จากนั้นติดตามผ่าน `GET` ที่ URL เดิม คำขอระหว่างที่งานทำอยู่จะติดตามงานเดียวกัน เมื่อบันทึกข้อมูลรายงานครบทั้งชุดจึงอัปเดตเวลาสำเร็จและโหลดข้อมูลบนหน้าอีกครั้ง
+
+`GET /api/students/advisor-dashboard/source-status/{source}` ตรวจการเชื่อมต่อฐานและเวลาที่ sync สำเร็จครั้งล่าสุด ข้อความ **รออัปเดตข้อมูล** จะแสดงจนกว่าจะ sync ครั้งแรกสำเร็จ ฐานรายงานที่ sync สำเร็จแล้วจะยังใช้ข้อมูลชุดล่าสุดได้ระหว่างที่กำลังอัปเดต
+
+### ต่อกับตัว sync ของทีม
+
+ถ้าทีมใช้บริการ sync ภายนอก ให้ตั้งทั้ง `ADVISOR_DW_SYNC_URL` และ `ADVISOR_DW_SYNC_TOKEN` แล้วให้บริการนั้นอัปเดตแถว `source = 'education'` หลังบันทึกข้อมูลรายงานลง fact ของคลังเรียบร้อย ตารางสถานะใช้โครงสร้างดังนี้
 
 ```sql
 CREATE TABLE advisor_dashboard_sync_state (
@@ -591,4 +614,15 @@ CREATE TABLE advisor_dashboard_sync_state (
 );
 ```
 
-หน้าเว็บแสดง **รออัปเดตข้อมูล** ตราบใดที่ยังไม่มีแถวสถานะของ Education ปุ่มรีเฟรชตรวจสถานะแล้วโหลดข้อมูลจากต้นทางตามปกติ
+กำหนด `ADVISOR_DW_SYNC_URL` เป็น URL ของงาน sync ฝั่งเซิร์ฟเวอร์ และ `ADVISOR_DW_SYNC_TOKEN` เป็น Bearer token
+สำหรับงานนั้น URL เดียวกันต้องรับสองเมธอด
+
+| เมธอด | พฤติกรรม |
+|---|---|
+| POST | เช็กว่าต้นทางมีข้อมูลใหม่หรือยัง ใช้คิวเดิมถ้ามีงานอยู่ หรือเข้าคิวหนึ่งงานเมื่อจำเป็น |
+| GET | อ่านสถานะของงาน sync โดยไม่เริ่มงานเพิ่ม |
+
+ทั้งสองเมธอดตอบ JSON รูปแบบ `{"status":"running"}` โดยใช้ค่า `up_to_date`, `queued`, `running`, `completed` หรือ
+`failed` งาน sync เป็นผู้ตัดสินว่ามีข้อมูลใหม่หรือไม่และต้องรวมคำขอพร้อมกันเป็นงานเดียว ให้รายงาน `completed`
+หลังข้อมูลใน `student_dw` และเวลาที่ sync สำเร็จถูกบันทึกเรียบร้อย ทั้งสองเมธอดตอบ HTTP 2xx สำหรับสถานะของงาน
+และใช้ HTTP 4xx/5xx เมื่อให้บริการไม่ได้
