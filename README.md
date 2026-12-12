@@ -158,7 +158,11 @@ composer run dev
 
 ## Database setup
 
-`database/migrations` สร้างทุกตาราง และ `database/seeders` ใส่ข้อมูลตั้งต้น
+`database/migrations` คือโครงสร้างตั้งต้นของฐานข้อมูล 1 ไฟล์ต่อ 1 ตาราง (`2026_12_12_0000NN_create_<table>_table.php`) เรียงตามลำดับที่ตารางอ้างถึงกัน และ `database/seeders` ใส่ข้อมูลตั้งต้น ทุกไฟล์ใช้ `App\Database\TableMigration` (`app/Database/TableMigration.php`) ซึ่งทำงานดังนี้
+
+- ถ้ายังไม่มีตาราง: สร้างใหม่ทั้งตาราง
+- ถ้ามีตารางอยู่แล้ว: เพิ่มเฉพาะ column, index และ foreign key ที่ขาด ไม่แก้ type และไม่ลบ column ที่มีอยู่ ข้อมูลจึงไม่หาย (ก่อนเพิ่ม foreign key จะเช็กว่ามีแถวที่อ้างถึงข้อมูลที่ไม่มีอยู่หรือไม่ ถ้ามี migration จะหยุดและบอกจำนวน)
+- ไฟล์สุดท้าย `drop_unused_tables_and_indexes` ลบตาราง `users`, `password_reset_tokens`, `personal_access_tokens` และ `sessions` และ index ซ้ำ `idx_student_teacher_id` ที่ฐานข้อมูลเก่ายังมีอยู่ ระบบไม่มี login ของตัวเอง (ใช้ portal หรือ mock login ที่ออก JWT และเก็บ session ใน `auth_sessions`) และทุก route เป็น API ที่ไม่ใช้ session ของ Laravel
 
 ฐานข้อมูลใหม่:
 
@@ -166,14 +170,14 @@ composer run dev
 php artisan migrate --seed
 ```
 
-ฐานข้อมูลเดิมที่สร้างจาก SQL dump: รัน `php artisan migrate --force` ได้เลย migration ของตารางที่มีอยู่แล้วจะข้ามไปโดยไม่แก้อะไร มีเพียง `2026_11_29_000000_fix_student_indexes_and_note_student_key` ที่ลบ index ซ้ำบน `students.teacher_id` และเพิ่ม foreign key จาก `notes.student_id` ไป `students` (ถ้ามีบันทึกที่ชี้ไปหานิสิตที่ไม่มีอยู่ migration จะหยุดและแจ้งจำนวนก่อน) และ `2026_12_02_000000_drop_unused_auth_tables` ที่ drop ตาราง `users`, `password_reset_tokens` และ `personal_access_tokens` และ `2026_12_13_000000_drop_sessions_table` ที่ drop ตาราง `sessions` ตารางทั้งสี่นี้ไม่ได้ใช้ เพราะระบบไม่มี login ของตัวเอง (ใช้ portal หรือ mock login ที่ออก JWT และเก็บ session ใน `auth_sessions`) และทุก route เป็น API ที่ไม่ใช้ session ของ Laravel (`down()` สร้างกลับเป็นตารางว่าง) ควรตรวจว่าตารางเหล่านี้ไม่มีข้อมูลก่อนรันบน production
+ฐานข้อมูลที่มีอยู่แล้ว (สร้างจาก SQL dump หรือจาก migration ชุดเก่า): รัน `php artisan migrate --force` ได้เลย ไฟล์ตั้งต้นจะเติมเฉพาะส่วนที่ขาด record ของ migration ชุดเก่าที่ค้างอยู่ในตาราง `migrations` ไม่มีผลอะไร ควรตรวจว่าตาราง `users`, `password_reset_tokens`, `personal_access_tokens` และ `sessions` ไม่มีข้อมูลก่อนรันบน production
 
 ข้อมูลตั้งต้น `php artisan db:seed --force` รันซ้ำได้ทุกเมื่อ:
 
 - `ReferenceDataSeeder` จังหวัด อำเภอ ตำบล (`database/data/*.csv`) `sync_types` และ `import_types` — ถ้าแถวหายหรือถูกแก้จะถูกเติม/แก้กลับให้ตรงต้นฉบับ
 - `MasterDataSeeder` คำนำหน้า ช่องทางรับเข้า ประเภทบันทึก ความสัมพันธ์ สถานภาพนิสิต — เพิ่มเฉพาะแถวที่ยังไม่มี ไม่ทับค่าที่ admin แก้ไว้
 
-แก้โครงสร้างตารางด้วย migration ใหม่เสมอ ไม่แก้ในฐานข้อมูลตรง ๆ เพื่อให้ทุก environment ตรงกัน
+แก้โครงสร้างตารางด้วย migration ใหม่ (ธรรมดา ต่อท้ายไฟล์ตั้งต้น) เสมอ ไม่แก้ไฟล์ตั้งต้นที่รันไปแล้ว และไม่แก้ในฐานข้อมูลตรง ๆ เพื่อให้ทุก environment ตรงกัน
 
 Portal login ต้องมีตาราง `auth_sessions` — `docker compose` บนเครื่อง dev ไม่รัน migrate ให้เอง จึงต้องรัน `docker compose exec -u www-data backend php artisan migrate --force` หนึ่งครั้งหลัง pull
 
