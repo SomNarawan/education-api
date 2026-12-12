@@ -88,17 +88,8 @@ class StudentWriteRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'required' => 'กรุณาระบุ :attribute',
-            'required_with' => 'กรุณาระบุ :attribute เมื่อมีการระบุ :values',
-            'string' => ':attribute ต้องเป็นข้อความ',
-            'digits' => ':attribute ต้องเป็นตัวเลข :digits หลัก',
-            'integer' => ':attribute ต้องเป็นจำนวนเต็ม',
-            'max.string' => ':attribute ต้องยาวไม่เกิน :max ตัวอักษร',
-            'min.numeric' => ':attribute ต้องมีค่าอย่างน้อย :min',
-            'between.numeric' => ':attribute ต้องมีค่าระหว่าง :min ถึง :max',
-            'email' => 'รูปแบบ :attribute ไม่ถูกต้อง',
-            'exists' => 'ไม่พบ :attribute ที่เลือก',
-            'in' => ':attribute ที่เลือกไม่ถูกต้อง',
+            // Generic rule messages come from lang/th/validation.php, as
+            // for every other request.
             'student_code.regex' => 'รหัสนิสิตต้องเป็นตัวเลขเท่านั้น',
             'student_code.unique' => 'รหัสนิสิตนี้มีอยู่ในระบบแล้ว',
             'student_id_card.unique' => 'เลขประจำตัวประชาชนนี้มีอยู่ในระบบแล้ว',

@@ -7,6 +7,7 @@ return [
     ],
     'boolean' => ':attribute ต้องเป็น true หรือ false',
     'date_format' => ':attribute ต้องมีรูปแบบ :format',
+    'digits' => ':attribute ต้องเป็นตัวเลข :digits หลัก',
     'distinct' => ':attribute มีค่าซ้ำกัน',
     'email' => ':attribute ต้องเป็นอีเมลที่ถูกต้อง',
     'exists' => ':attribute ที่เลือกไม่ถูกต้อง',
