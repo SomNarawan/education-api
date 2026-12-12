@@ -166,7 +166,7 @@ composer run dev
 php artisan migrate --seed
 ```
 
-ฐานข้อมูลเดิมที่สร้างจาก SQL dump: รัน `php artisan migrate --force` ได้เลย migration ของตารางที่มีอยู่แล้วจะข้ามไปโดยไม่แก้อะไร มีเพียง `2026_11_29_000000_fix_student_indexes_and_note_student_key` ที่ลบ index ซ้ำบน `students.teacher_id` และเพิ่ม foreign key จาก `notes.student_id` ไป `students` (ถ้ามีบันทึกที่ชี้ไปหานิสิตที่ไม่มีอยู่ migration จะหยุดและแจ้งจำนวนก่อน) และ `2026_12_02_000000_drop_unused_auth_tables` ที่ drop ตาราง `users`, `password_reset_tokens` และ `personal_access_tokens` ซึ่งไม่ได้ใช้ (`down()` สร้างกลับเป็นตารางว่าง) ควรตรวจว่าตารางเหล่านี้ไม่มีข้อมูลก่อนรันบน production
+ฐานข้อมูลเดิมที่สร้างจาก SQL dump: รัน `php artisan migrate --force` ได้เลย migration ของตารางที่มีอยู่แล้วจะข้ามไปโดยไม่แก้อะไร มีเพียง `2026_11_29_000000_fix_student_indexes_and_note_student_key` ที่ลบ index ซ้ำบน `students.teacher_id` และเพิ่ม foreign key จาก `notes.student_id` ไป `students` (ถ้ามีบันทึกที่ชี้ไปหานิสิตที่ไม่มีอยู่ migration จะหยุดและแจ้งจำนวนก่อน) และ `2026_12_02_000000_drop_unused_auth_tables` ที่ drop ตาราง `users`, `password_reset_tokens` และ `personal_access_tokens` และ `2026_12_13_000000_drop_sessions_table` ที่ drop ตาราง `sessions` ตารางทั้งสี่นี้ไม่ได้ใช้ เพราะระบบไม่มี login ของตัวเอง (ใช้ portal หรือ mock login ที่ออก JWT และเก็บ session ใน `auth_sessions`) และทุก route เป็น API ที่ไม่ใช้ session ของ Laravel (`down()` สร้างกลับเป็นตารางว่าง) ควรตรวจว่าตารางเหล่านี้ไม่มีข้อมูลก่อนรันบน production
 
 ข้อมูลตั้งต้น `php artisan db:seed --force` รันซ้ำได้ทุกเมื่อ:
 
