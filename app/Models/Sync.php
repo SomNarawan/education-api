@@ -13,6 +13,8 @@ class Sync extends Model
 
     public const TYPE_ACADEMIC_CALENDAR = 3;
 
+    public const TYPE_STUDY_PLAN = 4;
+
     protected $table = 'syncs';
 
     protected $fillable = [

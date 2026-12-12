@@ -36,6 +36,15 @@ use OpenApi\Spec as OA;
     ],
 )]
 #[OA\Schema(
+    component: 'StudyPlanSyncRequest',
+    type: OA\Type::Object,
+    required: ['curriculum_id', 'study_plan_id'],
+    properties: [
+        new OA\Property(property: 'curriculum_id', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
+        new OA\Property(property: 'study_plan_id', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
+    ],
+)]
+#[OA\Schema(
     component: 'AcademicPeriodSyncRequest',
     type: OA\Type::Object,
     properties: [

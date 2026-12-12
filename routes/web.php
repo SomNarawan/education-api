@@ -1,7 +1,4 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-
-Route::get('/', function () {
-    return view('welcome');
-});
+// This app serves only the JSON API (routes/api.php), the API docs registered
+// by l5-swagger, and the /up health check. It has no web pages.

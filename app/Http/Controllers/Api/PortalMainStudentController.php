@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Constants\HttpStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PortalMain\GetUserDetailsBulkRequest;
 use App\Http\Requests\PortalMain\SearchNontriByAnyRequest;
@@ -10,6 +9,7 @@ use App\Http\Requests\PortalMain\SearchNontriRequest;
 use App\Http\Responses\PortalMain\PortalMainStudentResponse;
 use App\Services\PortalMain\PortalMainStudentService;
 use Illuminate\Http\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class PortalMainStudentController extends Controller
 {
@@ -34,7 +34,7 @@ class PortalMainStudentController extends Controller
         $student = $this->service->findByNontriId($nontriId);
 
         if ($student === null) {
-            return response()->json(['message' => 'User not found'], HttpStatus::NOT_FOUND['code']);
+            return response()->json(['message' => 'User not found'], Response::HTTP_NOT_FOUND);
         }
 
         return response()->json((new PortalMainStudentResponse($student, $nontriId))->resolve());

@@ -2,7 +2,6 @@
 
 namespace App\Services\AcademicCalendars;
 
-use App\Services\AcademicCalendarJsonStore;
 use App\Services\StudentAcademicPeriods\AcademicStandingCalculator;
 use Carbon\CarbonImmutable;
 use InvalidArgumentException;

@@ -4,10 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Actions\Students\SaveStudent;
 use App\Actions\Students\UpdateStudentAdvisor;
-use App\Constants\HttpStatus;
+use App\Auth\StudentAccess;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\ListStudentsRequest;
+use App\Http\Requests\Student\ListStudentsWithoutAdvisorRequest;
 use App\Http\Requests\Student\ListStudyingStudentsRequest;
 use App\Http\Requests\Student\StudentWriteRequest;
 use App\Http\Requests\Student\UpdateStudentAdvisorRequest;
@@ -15,10 +16,11 @@ use App\Http\Responses\StudentDetailResponse;
 use App\Http\Responses\StudentListResponse;
 use App\Http\Responses\StudentWithoutAdvisorResponse;
 use App\Models\Student;
-use App\Rules\ValidStudyPlan;
 use App\Services\Students\StudentQueryService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Symfony\Component\HttpFoundation\Response;
 
 class StudentController extends Controller
 {
@@ -26,14 +28,21 @@ class StudentController extends Controller
         private readonly StudentQueryService $studentQuery,
         private readonly SaveStudent $saveStudent,
         private readonly UpdateStudentAdvisor $updateStudentAdvisor,
+        private readonly StudentAccess $access,
     ) {}
 
     /**
      * API: GET /api/students
+     *
+     * Only the students the caller may see: a teacher asking for another
+     * faculty gets an empty list, a student gets at most themselves.
      */
     public function index(ListStudentsRequest $request): JsonResponse
     {
-        $students = $this->studentQuery->list($request->validated());
+        $students = $this->studentQuery->list(
+            $request->validated(),
+            fn (Builder $query) => $this->access->scopeVisible($query),
+        );
 
         return ApiResponse::success(
             StudentListResponse::collection($students)->resolve(),
@@ -42,11 +51,18 @@ class StudentController extends Controller
     }
 
     /**
-     * API: GET /api/students/studying?teacher_id={id}&study_plan_id={id}
+     * API: GET /api/students/studying?teacher_id={id}&study_plan_id={id}&student_status_id={id}
+     *
+     * The teacher is applied as a scope, not as the teacher_id filter: that filter
+     * also keeps only studying students, and here the status is chosen.
      */
     public function studying(ListStudyingStudentsRequest $request): JsonResponse
     {
-        $students = $this->studentQuery->list($request->validated());
+        $validated = $request->validated();
+        $students = $this->studentQuery->list(
+            Arr::except($validated, 'teacher_id'),
+            fn (Builder $query) => $query->where('teacher_id', $validated['teacher_id']),
+        );
 
         return ApiResponse::success(
             StudentListResponse::collection($students)->resolve(),
@@ -55,21 +71,15 @@ class StudentController extends Controller
     }
 
     /**
-     * API: GET /api/students/studying/without-advisor?study_plan_id={id}
+     * API: GET /api/students/studying/without-advisor?study_plan_id={id}&student_status_id={id}
      */
-    public function studyingWithoutAdvisor(Request $request): JsonResponse
+    public function studyingWithoutAdvisor(ListStudentsWithoutAdvisorRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'study_plan_id' => [
-                'required',
-                'integer',
-                app(ValidStudyPlan::class),
-            ],
-        ]);
+        $validated = $request->validated();
 
         $students = Student::query()
             ->with('title')
-            ->studying()
+            ->where('student_status_id', $validated['student_status_id'])
             ->where('study_plan_id', $validated['study_plan_id'])
             ->whereNull('teacher_id')
             ->orderBy('student_code')
@@ -100,8 +110,10 @@ class StudentController extends Controller
         $student = $this->studentQuery->detail($id);
 
         if ($student === null) {
-            return ApiResponse::error(__('errors.student.not_found'), HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error(__('errors.student.not_found'), Response::HTTP_NOT_FOUND);
         }
+
+        $this->access->authorizeView($student);
 
         return ApiResponse::success(
             (new StudentDetailResponse($student))->resolve(),
@@ -120,7 +132,7 @@ class StudentController extends Controller
         return ApiResponse::success(
             (new StudentDetailResponse($student))->resolve(),
             __('success.student.created'),
-            HttpStatus::CREATED['code']
+            Response::HTTP_CREATED
         );
     }
 
@@ -132,8 +144,10 @@ class StudentController extends Controller
         $student = Student::query()->find($id);
 
         if ($student === null) {
-            return ApiResponse::error(__('errors.student.not_found'), HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error(__('errors.student.not_found'), Response::HTTP_NOT_FOUND);
         }
+
+        $this->access->authorizeUpdate($student);
 
         $attributes = $request->validated();
         $updatesGuardianPhone = array_key_exists('guardian_phone', $attributes);
@@ -144,7 +158,7 @@ class StudentController extends Controller
         if ($updatesGuardianPhone && $updatedBy === null) {
             return ApiResponse::error(
                 __('errors.common.actor_missing'),
-                HttpStatus::UNPROCESSABLE_ENTITY['code']
+                Response::HTTP_UNPROCESSABLE_ENTITY
             );
         }
 
@@ -165,7 +179,7 @@ class StudentController extends Controller
         $student = Student::query()->find($id);
 
         if ($student === null) {
-            return ApiResponse::error(__('errors.student.not_found'), HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error(__('errors.student.not_found'), Response::HTTP_NOT_FOUND);
         }
 
         $student->delete();

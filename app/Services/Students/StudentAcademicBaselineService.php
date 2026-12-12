@@ -5,6 +5,7 @@ namespace App\Services\Students;
 use App\Constants\StudySemester;
 use App\Models\Student;
 use App\Services\Storage\LocalJsonFileStore;
+use App\Services\Storage\StudentDataPaths;
 
 class StudentAcademicBaselineService
 {
@@ -19,11 +20,9 @@ class StudentAcademicBaselineService
             'gpax' => (float) ($student->gpax ?? 0),
             'credits' => (int) ($student->passed_credits ?? 0),
         ];
-        $studentCode = trim((string) $student->student_code);
-
-        if ($historyRows === null && $studentCode !== '') {
+        if ($historyRows === null && $student->id !== null) {
             $historyRows = $this->jsonFiles->read(
-                "data/graph/by_semester/{$studentCode}.json"
+                StudentDataPaths::graphBySemester((int) $student->id)
             );
         }
 

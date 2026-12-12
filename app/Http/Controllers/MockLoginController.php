@@ -2,29 +2,19 @@
 
 namespace App\Http\Controllers;
 
-use App\Constants\HttpStatus;
 use App\Models\Student;
-use App\Services\JwtIssuer;
+use App\Services\Auth\JwtIssuer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use JsonException;
+use Symfony\Component\HttpFoundation\Response;
 
 class MockLoginController extends Controller
 {
-    public function __construct()
-    {
-        abort_unless(
-            config('mock_login.enabled') || config('mock_login.student_enabled'),
-            HttpStatus::NOT_FOUND['code']
-        );
-    }
-
     public function search(Request $request): JsonResponse
     {
-        $this->requireStaffMockLogin();
-
         $q = trim((string) $request->query('q', ''));
 
         $systemTeachers = collect($this->mockUsers())
@@ -69,13 +59,11 @@ class MockLoginController extends Controller
 
     public function issueSystemTeacher(Request $request, string $nontriId, JwtIssuer $issuer): RedirectResponse
     {
-        $this->requireStaffMockLogin();
-
         $systemTeacher = collect($this->mockUsers())->firstWhere('nontri_id', $nontriId);
 
         abort_unless(
             $systemTeacher,
-            HttpStatus::NOT_FOUND['code'],
+            Response::HTTP_NOT_FOUND,
             __('errors.mock_login.user_not_found', ['nontri_id' => $nontriId])
         );
 
@@ -103,7 +91,7 @@ class MockLoginController extends Controller
 
         abort_unless(
             $student,
-            HttpStatus::NOT_FOUND['code'],
+            Response::HTTP_NOT_FOUND,
             __('errors.mock_login.student_not_found', ['student_code' => $studentCode])
         );
 
@@ -111,6 +99,8 @@ class MockLoginController extends Controller
 
         return $this->redirectWithToken($issuer, [
             'nontri_id' => $studentData['student_code'],
+            // The student's own record: /api/students/{id} routes take this id.
+            'student_id' => $student->id,
             'name' => $studentData['full_name_th'],
             'role' => ['student'],
             'current_role' => 'student',
@@ -164,11 +154,6 @@ class MockLoginController extends Controller
             'faculty_id' => $student->systemDepartment?->system_faculty_id,
             'study_plan_id' => (int) $student->study_plan_id,
         ];
-    }
-
-    private function requireStaffMockLogin(): void
-    {
-        abort_unless(config('mock_login.enabled'), HttpStatus::NOT_FOUND['code']);
     }
 
     private function redirectWithToken(

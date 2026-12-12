@@ -53,9 +53,10 @@ class ProcessGradeImport implements ShouldQueue
                 $groupedRows[$row['student_code']][] = $row;
             }
 
+            // The file names students by code; from here on the id is used.
             $students = Student::query()
                 ->whereIn('student_code', array_keys($groupedRows))
-                ->get(['student_code', 'curriculum_id', 'study_plan_id'])
+                ->get(['id', 'student_code', 'curriculum_id', 'study_plan_id'])
                 ->keyBy(fn (Student $student): string => (string) $student->student_code);
             $successRows = [];
             $failedRows = array_map(

@@ -4,6 +4,7 @@ namespace App\Services\Students;
 
 use App\Constants\Status;
 use App\Services\Storage\LocalJsonFileStore;
+use App\Services\Storage\StudentDataPaths;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use JsonException;
@@ -14,7 +15,7 @@ use JsonException;
  * by study year, by plan status and by entry year.
  *
  * Plan status of a studying student comes from the grade import, which already
- * compares the grades with the study plan: data/enrollments_not_pass/{code}.json
+ * compares the grades with the study plan: data/enrollments_not_pass/{id}.json
  * lists the courses of the plan that are due (up to the latest imported term)
  * but not passed or not taken. A non-empty list = off plan, an empty list = on
  * plan, no file = unknown (grades were never imported).
@@ -175,7 +176,7 @@ class AdvisorSummaryService
                     $studyingByStudyYear[(int) $row->study_year]++;
                 }
 
-                $assessment = $this->pendingCoursesOf((string) $row->student_code, (int) $row->study_plan_id);
+                $assessment = $this->pendingCoursesOf((int) $row->id, (string) $row->student_code, (int) $row->study_plan_id);
                 $usingImport = $usingImport || ! empty($assessment['used_import']);
                 $plan = $this->planStatusOf($assessment);
                 $pending = $assessment['confirmed'] ?? [];
@@ -189,7 +190,7 @@ class AdvisorSummaryService
                 $byEntryYear[$year]['plan'][$plan] = ($byEntryYear[$year]['plan'][$plan] ?? 0) + 1;
                 if ($plan === self::PLAN_OFF) {
                     $offPlanStudents[] = [...$student, 'plan_status' => self::PLAN_OFF,
-                        'latest_grade_term' => $this->history->latestTermOf((string) $row->student_code),
+                        'latest_grade_term' => $this->history->latestTermOf((int) $row->id),
                         ...AdvisorHistoryService::pendingDetails($pending), 'unassessed_courses' => $assessment['unassessed']];
                 }
             } else {
@@ -262,7 +263,7 @@ class AdvisorSummaryService
             }
 
             $code = (string) $row->student_code;
-            $pending = $this->pendingCoursesOf($code, (int) $row->study_plan_id);
+            $pending = $this->pendingCoursesOf((int) $row->id, $code, (int) $row->study_plan_id);
             $students[] = [
                 'id' => (int) $row->id,
                 'student_code' => $code,
@@ -271,7 +272,7 @@ class AdvisorSummaryService
                 'current_gpax' => $row->gpax === null ? null : (float) $row->gpax,
                 'plan_status' => $this->planStatusOf($pending),
                 'unassessed_courses' => $pending['unassessed'] ?? [],
-                'latest_grade_term' => $this->history->latestTermOf($code),
+                'latest_grade_term' => $this->history->latestTermOf((int) $row->id),
             ];
         }
 
@@ -287,15 +288,10 @@ class AdvisorSummaryService
         return $pending === null || ! empty($pending['unassessed']) ? self::PLAN_UNKNOWN : self::PLAN_ON;
     }
 
-    private function pendingCoursesOf(string $studentCode, int $studyPlanId): ?array
+    private function pendingCoursesOf(int $studentId, string $studentCode, int $studyPlanId): ?array
     {
-        // The code becomes part of a file path: digits only.
-        if (preg_match('/^\d{1,10}$/', $studentCode) !== 1) {
-            return null;
-        }
-
         try {
-            $notPass = $this->jsonFiles->read("data/enrollments_not_pass/{$studentCode}.json");
+            $notPass = $this->jsonFiles->read(StudentDataPaths::enrollmentsNotPass($studentId));
         } catch (JsonException) {
             return null;
         }
@@ -311,7 +307,7 @@ class AdvisorSummaryService
             return ! in_array(end($grades), ['A', 'B+', 'B', 'C+', 'C', 'D+', 'D', 'P', 'S'], true);
         }));
 
-        return $this->history->reconcileUnits($studentCode, $pending, $studyPlanId);
+        return $this->history->reconcileUnits($studentId, $studentCode, $pending, $studyPlanId);
     }
 
     /**

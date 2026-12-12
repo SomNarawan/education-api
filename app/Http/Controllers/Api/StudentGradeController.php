@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\ResetStudentGradesRequest;
@@ -10,6 +9,7 @@ use App\Models\Student;
 use App\Services\Grades\StudentGradeJsonGenerator;
 use App\Services\Grades\StudentGradePlanResolver;
 use Illuminate\Http\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class StudentGradeController extends Controller
 {
@@ -19,14 +19,14 @@ class StudentGradeController extends Controller
     ) {}
 
     /**
-     * API: DELETE /api/students/{studentCode}/grades
+     * API: DELETE /api/students/{id}/grades
      */
     public function reset(
         ResetStudentGradesRequest $request,
-        string $studentCode,
+        int $id,
     ): JsonResponse {
         $student = Student::query()
-            ->where('student_code', $studentCode)
+            ->whereKey($id)
             ->first([
                 'student_code',
                 'curriculum_id',
@@ -38,15 +38,16 @@ class StudentGradeController extends Controller
         if ($student === null) {
             return ApiResponse::error(
                 __('errors.student.not_found'),
-                HttpStatus::NOT_FOUND['code'],
+                Response::HTTP_NOT_FOUND,
             );
         }
 
+        $studentCode = $student->student_code;
         $validated = $request->validated();
         $scope = $validated['scope'];
 
         if ($scope === 'all') {
-            $resetCount = $this->generator->resetAll($studentCode);
+            $resetCount = $this->generator->resetAll($id);
 
             return $this->resetResponse(
                 $studentCode,
@@ -61,7 +62,7 @@ class StudentGradeController extends Controller
         if (! $this->isPreviousSemester($student, $studyYear, $semester)) {
             return ApiResponse::error(
                 __('errors.student.previous_semester_only'),
-                HttpStatus::UNPROCESSABLE_ENTITY['code'],
+                Response::HTTP_UNPROCESSABLE_ENTITY,
                 [
                     'study_year' => [__('errors.student.previous_semester_required')],
                 ],
@@ -73,7 +74,7 @@ class StudentGradeController extends Controller
             (int) $student->curriculum_id,
         );
         $resetCount = $this->generator->resetSemester(
-            $studentCode,
+            $id,
             $studyYear,
             $semester,
             $resolvedPlan['courses'],
@@ -115,7 +116,7 @@ class StudentGradeController extends Controller
         if ($resetCount === null) {
             return ApiResponse::error(
                 __('errors.student.grade_data_not_found'),
-                HttpStatus::NOT_FOUND['code'],
+                Response::HTTP_NOT_FOUND,
             );
         }
 

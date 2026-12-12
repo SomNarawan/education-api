@@ -5,7 +5,6 @@ use App\Http\Controllers\Api\AdmissionChannelController;
 use App\Http\Controllers\Api\AdvisorDashboardController;
 use App\Http\Controllers\Api\AdvisorSummaryController;
 use App\Http\Controllers\Api\CurriculumCategoryController;
-use App\Http\Controllers\Api\CurriculumPlanCourseController;
 use App\Http\Controllers\Api\DataImportController;
 use App\Http\Controllers\Api\GradeCalculationController;
 use App\Http\Controllers\Api\GradeImportController;
@@ -43,10 +42,11 @@ Route::prefix('auth')->group(function (): void {
     Route::post('/logout', [PortalAuthController::class, 'logout']);
 });
 
-Route::prefix('mock-login')->withoutMiddleware(AuthenticateJwt::class)->group(function (): void {
-    Route::get('/search', [MockLoginController::class, 'search']);
+// Development sign-in; 404 unless config/mock_login.php enables it.
+Route::prefix('mock-login')->withoutMiddleware(AuthenticateJwt::class)->middleware('mock_login')->group(function (): void {
+    Route::get('/search', [MockLoginController::class, 'search'])->middleware('mock_login:staff');
     Route::get('/students/search', [MockLoginController::class, 'searchStudents']);
-    Route::get('/system-teacher/{nontriId}', [MockLoginController::class, 'issueSystemTeacher']);
+    Route::get('/system-teacher/{nontriId}', [MockLoginController::class, 'issueSystemTeacher'])->middleware('mock_login:staff');
     Route::get('/student/{studentCode}', [MockLoginController::class, 'issueStudent'])
         ->whereNumber('studentCode');
 });
@@ -66,54 +66,37 @@ Route::get('/me', [MeController::class, 'show']);
 
 Route::get('/list-of-values/{type}', [ListOfValueController::class, 'index']);
 
-Route::prefix('titles')->group(function (): void {
-    Route::get('/', [TitleController::class, 'index']);
-    Route::post('/', [TitleController::class, 'store']);
-    Route::get('/{id}', [TitleController::class, 'show'])->whereNumber('id');
-    Route::match(['put', 'patch'], '/{id}', [TitleController::class, 'update'])->whereNumber('id');
-    Route::patch('/{id}/status', [TitleController::class, 'updateStatus'])->whereNumber('id');
-});
-Route::prefix('admission-channels')->group(function (): void {
-    Route::get('/', [AdmissionChannelController::class, 'index']);
-    Route::post('/', [AdmissionChannelController::class, 'store']);
-    Route::get('/{id}', [AdmissionChannelController::class, 'show'])->whereNumber('id');
-    Route::match(['put', 'patch'], '/{id}', [AdmissionChannelController::class, 'update'])->whereNumber('id');
-    Route::patch('/{id}/status', [AdmissionChannelController::class, 'updateStatus'])->whereNumber('id');
-});
-Route::prefix('high-schools')->group(function (): void {
-    Route::get('/', [HighSchoolController::class, 'index']);
-    Route::post('/', [HighSchoolController::class, 'store']);
-    Route::get('/{id}', [HighSchoolController::class, 'show'])->whereNumber('id');
-    Route::match(['put', 'patch'], '/{id}', [HighSchoolController::class, 'update'])->whereNumber('id');
-    Route::patch('/{id}/status', [HighSchoolController::class, 'updateStatus'])->whereNumber('id');
-});
-Route::prefix('relationships')->group(function (): void {
-    Route::get('/', [RelationshipController::class, 'index']);
-    Route::post('/', [RelationshipController::class, 'store']);
-    Route::get('/{id}', [RelationshipController::class, 'show'])->whereNumber('id');
-    Route::match(['put', 'patch'], '/{id}', [RelationshipController::class, 'update'])->whereNumber('id');
-    Route::patch('/{id}/status', [RelationshipController::class, 'updateStatus'])->whereNumber('id');
-});
-Route::prefix('student-statuses')->group(function (): void {
-    Route::get('/', [StudentStatusController::class, 'index']);
-    Route::post('/', [StudentStatusController::class, 'store']);
-    Route::get('/{id}', [StudentStatusController::class, 'show'])->whereNumber('id');
-    Route::match(['put', 'patch'], '/{id}', [StudentStatusController::class, 'update'])->whereNumber('id');
-    Route::patch('/{id}/status', [StudentStatusController::class, 'updateStatus'])->whereNumber('id');
-});
-Route::prefix('note-types')->group(function (): void {
-    Route::get('/', [NoteTypeController::class, 'index']);
-    Route::post('/', [NoteTypeController::class, 'store']);
-    Route::get('/{id}', [NoteTypeController::class, 'show'])->whereNumber('id');
-    Route::match(['put', 'patch'], '/{id}', [NoteTypeController::class, 'update'])->whereNumber('id');
-    Route::patch('/{id}/status', [NoteTypeController::class, 'updateStatus'])->whereNumber('id');
-});
+$masterDataRoutes = [
+    'titles' => TitleController::class,
+    'admission-channels' => AdmissionChannelController::class,
+    'high-schools' => HighSchoolController::class,
+    'relationships' => RelationshipController::class,
+    'student-statuses' => StudentStatusController::class,
+    'note-types' => NoteTypeController::class,
+];
+
+foreach ($masterDataRoutes as $prefix => $controller) {
+    Route::prefix($prefix)->group(function () use ($controller): void {
+        // Reads stay open to teachers: their pages use them as dropdown options.
+        Route::get('/', [$controller, 'index']);
+        Route::get('/{id}', [$controller, 'show'])->whereNumber('id');
+
+        Route::middleware('role:admin')->group(function () use ($controller): void {
+            Route::post('/', [$controller, 'store']);
+            Route::match(['put', 'patch'], '/{id}', [$controller, 'update'])->whereNumber('id');
+            Route::patch('/{id}/status', [$controller, 'updateStatus'])->whereNumber('id');
+        });
+    });
+}
+
 Route::get('/curriculum-categories', [CurriculumCategoryController::class, 'index']);
-Route::get('/curriculum-plan-courses', [CurriculumPlanCourseController::class, 'index']);
-Route::get('/imports', [DataImportController::class, 'index']);
-Route::get('/imports/{id}/result', [DataImportController::class, 'downloadResult'])->whereNumber('id');
-Route::get('/grades/import/template', [GradeImportController::class, 'downloadTemplate']);
-Route::post('/grades/import', GradeImportController::class);
+
+Route::middleware('role:admin')->group(function (): void {
+    Route::get('/imports', [DataImportController::class, 'index']);
+    Route::get('/imports/{id}/result', [DataImportController::class, 'downloadResult'])->whereNumber('id');
+    Route::get('/grades/import/template', [GradeImportController::class, 'downloadTemplate']);
+    Route::post('/grades/import', GradeImportController::class);
+});
 
 Route::get('/grade-calculations', [GradeCalculationController::class, 'index']);
 Route::get('/grade-calculations/latest', [GradeCalculationController::class, 'latest']);
@@ -121,9 +104,6 @@ Route::post('/grade-calculations', [GradeCalculationController::class, 'store'])
 
 Route::prefix('students')->group(function (): void {
     Route::get('/', [StudentController::class, 'index']);
-    Route::get('/create-form-options', [ListOfValueController::class, 'studentCreateForm']);
-    Route::get('/studying', [StudentController::class, 'studying']);
-    Route::get('/studying/without-advisor', [StudentController::class, 'studyingWithoutAdvisor']);
     Route::get('/advisor-dashboard/source-status/{source}', [AdvisorDashboardController::class, 'sourceStatus'])
         ->whereIn('source', ['cmis', 'warehouse']);
     Route::post('/advisor-dashboard/prerequisites', [AdvisorDashboardController::class, 'prerequisites'])
@@ -135,54 +115,63 @@ Route::prefix('students')->group(function (): void {
     Route::get('/advisor-summary/history', [AdvisorSummaryController::class, 'history']);
     Route::get('/advisor-summary/history/{academicYear}/{semester}', [AdvisorSummaryController::class, 'termStudents'])
         ->whereNumber(['academicYear', 'semester']);
-    Route::patch('/advisor', [StudentController::class, 'updateAdvisor']);
-    Route::get('/import/template', [StudentImportController::class, 'downloadTemplate']);
-    Route::post('/import', StudentImportController::class);
 
     Route::get('/{id}/academic-overview', [StudentJsonDataController::class, 'academicOverview'])
         ->whereNumber('id');
     Route::get('/{id}/unattempted-courses', [StudentJsonDataController::class, 'unattemptedCourses'])
         ->whereNumber('id');
-    Route::get('/{studentCode}/enrollments', [StudentJsonDataController::class, 'enrollments'])
-        ->whereNumber('studentCode');
-    Route::get('/{studentCode}/enrollment-statuses', [StudentJsonDataController::class, 'enrollmentStatuses'])
-        ->whereNumber('studentCode');
-    Route::get('/{studentCode}/performance-summary', [StudentJsonDataController::class, 'performanceSummary'])
-        ->whereNumber('studentCode');
-    Route::delete('/{studentCode}/grades', [StudentGradeController::class, 'reset'])
-        ->whereNumber('studentCode');
+    Route::get('/{id}/enrollments', [StudentJsonDataController::class, 'enrollments'])
+        ->whereNumber('id');
+    Route::get('/{id}/enrollment-statuses', [StudentJsonDataController::class, 'enrollmentStatuses'])
+        ->whereNumber('id');
+    Route::get('/{id}/performance-summary', [StudentJsonDataController::class, 'performanceSummary'])
+        ->whereNumber('id');
 
-    Route::post('/', [StudentController::class, 'store']);
     Route::get('/{id}', [StudentController::class, 'show'])->whereNumber('id');
-    Route::match(['put', 'patch'], '/{id}', [StudentController::class, 'update'])->whereNumber('id');
-    Route::delete('/{id}', [StudentController::class, 'destroy'])->whereNumber('id');
+
+    // Students edit their own profile; teachers only view.
+    Route::match(['put', 'patch'], '/{id}', [StudentController::class, 'update'])
+        ->whereNumber('id')
+        ->middleware('role:admin,student');
+
+    Route::middleware('role:admin')->group(function (): void {
+        Route::get('/create-form-options', [ListOfValueController::class, 'studentCreateForm']);
+        Route::get('/studying', [StudentController::class, 'studying']);
+        Route::get('/studying/without-advisor', [StudentController::class, 'studyingWithoutAdvisor']);
+        Route::patch('/advisor', [StudentController::class, 'updateAdvisor']);
+        Route::get('/import/template', [StudentImportController::class, 'downloadTemplate']);
+        Route::post('/import', StudentImportController::class);
+        Route::delete('/{id}/grades', [StudentGradeController::class, 'reset'])
+            ->whereNumber('id');
+        Route::post('/', [StudentController::class, 'store']);
+        Route::delete('/{id}', [StudentController::class, 'destroy'])->whereNumber('id');
+    });
 });
 
-Route::get('/notes', [NoteController::class, 'index']);
-Route::post('/notes', [NoteController::class, 'store']);
-Route::delete('/notes/{id}', [NoteController::class, 'destroy'])->whereNumber('id');
-
-Route::get('/syncs', [SyncController::class, 'index']);
-
-Route::prefix('student-academic-period-sync')->group(function (): void {
-    Route::get('/preview', [StudentAcademicPeriodSyncController::class, 'preview']);
-    Route::get('/history', [StudentAcademicPeriodSyncController::class, 'history']);
-    Route::post('/', [StudentAcademicPeriodSyncController::class, 'store']);
+// Notes are staff-only; the web app has no notes page for students.
+Route::middleware('role:admin,teacher')->group(function (): void {
+    Route::get('/notes', [NoteController::class, 'index']);
+    Route::post('/notes', [NoteController::class, 'store']);
+    Route::delete('/notes/{id}', [NoteController::class, 'destroy'])->whereNumber('id');
 });
 
-Route::prefix('academic-calendars')->group(function (): void {
-    Route::get('/', [AcademicCalendarController::class, 'index']);
-    Route::post('/sync', [AcademicCalendarController::class, 'sync']);
-});
+Route::middleware('role:admin')->group(function (): void {
+    Route::get('/syncs', [SyncController::class, 'index']);
 
-Route::prefix('system-departments')->group(function (): void {
-    Route::get('/', [SystemDepartmentController::class, 'index']);
-    Route::get('/all', [SystemDepartmentController::class, 'all']);
-    Route::post('/sync', [SyncController::class, 'systemDepartments']);
-});
+    Route::prefix('student-academic-period-sync')->group(function (): void {
+        Route::get('/preview', [StudentAcademicPeriodSyncController::class, 'preview']);
+        Route::get('/history', [StudentAcademicPeriodSyncController::class, 'history']);
+        Route::post('/', [StudentAcademicPeriodSyncController::class, 'store']);
+    });
 
-Route::prefix('system-faculties')->group(function (): void {
-    Route::get('/', [SystemFacultyController::class, 'index']);
-    Route::get('/all', [SystemFacultyController::class, 'all']);
-    Route::post('/sync', [SyncController::class, 'systemFaculties']);
+    Route::prefix('academic-calendars')->group(function (): void {
+        Route::get('/', [AcademicCalendarController::class, 'index']);
+        Route::post('/sync', [AcademicCalendarController::class, 'sync']);
+    });
+
+    Route::get('/system-departments/all', [SystemDepartmentController::class, 'all']);
+    Route::post('/system-departments/sync', [SyncController::class, 'systemDepartments']);
+    Route::get('/system-faculties/all', [SystemFacultyController::class, 'all']);
+    Route::post('/system-faculties/sync', [SyncController::class, 'systemFaculties']);
+    Route::post('/study-plans/sync', [SyncController::class, 'studyPlan']);
 });

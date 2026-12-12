@@ -2,15 +2,15 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Constants\HttpStatus;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AcademicCalendar\ListAcademicCalendarsRequest;
 use App\Http\Requests\AcademicCalendar\SyncAcademicCalendarsRequest;
 use App\Http\Responses\SyncResponse;
-use App\Services\AcademicCalendarJsonStore;
-use App\Services\AcademicCalendarSyncService;
+use App\Services\AcademicCalendars\AcademicCalendarJsonStore;
+use App\Services\AcademicCalendars\AcademicCalendarSyncService;
 use Illuminate\Http\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 class AcademicCalendarController extends Controller
@@ -63,7 +63,7 @@ class AcademicCalendarController extends Controller
 
             return ApiResponse::error(
                 __('errors.sync.academic_calendar_failed'),
-                HttpStatus::INTERNAL_SERVER_ERROR['code']
+                Response::HTTP_INTERNAL_SERVER_ERROR
             );
         }
     }

@@ -2,13 +2,14 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Constants\HttpStatus;
+use App\Auth\AuthContext;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\AdvisorSummary\ShowAdvisorSummaryRequest;
 use App\Services\Students\AdvisorHistoryService;
 use App\Services\Students\AdvisorSummaryService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 class AdvisorSummaryController extends Controller
 {
@@ -24,7 +25,7 @@ class AdvisorSummaryController extends Controller
      * query is ignored). An admin gets the list of advisors and the summary of
      * the chosen one, the first advisor of the list when none is chosen.
      */
-    public function overview(Request $request): JsonResponse
+    public function overview(ShowAdvisorSummaryRequest $request): JsonResponse
     {
         $advisor = $this->advisorOf($request);
         if ($advisor instanceof JsonResponse) {
@@ -41,7 +42,7 @@ class AdvisorSummaryController extends Controller
         return ApiResponse::success($data, __('success.advisor_summary.loaded'));
     }
 
-    public function gpaxStudents(Request $request, string $range): JsonResponse
+    public function gpaxStudents(ShowAdvisorSummaryRequest $request, string $range): JsonResponse
     {
         $advisor = $this->advisorOf($request);
         if ($advisor instanceof JsonResponse) {
@@ -55,7 +56,7 @@ class AdvisorSummaryController extends Controller
     }
 
     /** API: GET /api/students/advisor-summary/history — GPA by study year and plan status counts per term. */
-    public function history(Request $request): JsonResponse
+    public function history(ShowAdvisorSummaryRequest $request): JsonResponse
     {
         $advisor = $this->advisorOf($request);
         if ($advisor instanceof JsonResponse) {
@@ -69,7 +70,7 @@ class AdvisorSummaryController extends Controller
     }
 
     /** API: GET /api/students/advisor-summary/history/{academicYear}/{semester} — the students of one term. */
-    public function termStudents(Request $request, int $academicYear, int $semester): JsonResponse
+    public function termStudents(ShowAdvisorSummaryRequest $request, int $academicYear, int $semester): JsonResponse
     {
         $advisor = $this->advisorOf($request);
         if ($advisor instanceof JsonResponse) {
@@ -85,37 +86,31 @@ class AdvisorSummaryController extends Controller
     /**
      * @return array{0: string|null, 1: list<array<string, mixed>>|null}|JsonResponse
      */
-    private function advisorOf(Request $request): array|JsonResponse
+    private function advisorOf(ShowAdvisorSummaryRequest $request): array|JsonResponse
     {
-        $validated = $request->validate([
-            'teacher_id' => ['sometimes', 'nullable', 'string', 'max:50'],
-        ]);
+        $validated = $request->validated();
+        $auth = AuthContext::fromRequest($request);
 
-        $claims = $request->attributes->get('jwt_claims', []);
-        $currentRole = $claims['current_role'] ?? null;
-
-        if ($currentRole === 'admin') {
+        if ($auth->isAdmin()) {
             $advisors = $this->summary->advisors();
 
             return [$validated['teacher_id'] ?? ($advisors[0]['teacher_id'] ?? null), $advisors];
         }
 
-        if ($currentRole === 'teacher') {
-            $teacherId = $claims['nontri_id'] ?? null;
-
-            if (! is_string($teacherId) || $teacherId === '') {
+        if ($auth->isTeacher()) {
+            if ($auth->nontriId === null) {
                 return ApiResponse::error(
                     __('errors.auth.nontri_id_missing'),
-                    HttpStatus::FORBIDDEN['code']
+                    Response::HTTP_FORBIDDEN
                 );
             }
 
-            return [$teacherId, null];
+            return [$auth->nontriId, null];
         }
 
         return ApiResponse::error(
             __('errors.auth.teacher_admin_only'),
-            HttpStatus::FORBIDDEN['code']
+            Response::HTTP_FORBIDDEN
         );
     }
 }

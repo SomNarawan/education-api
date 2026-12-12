@@ -2,24 +2,34 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Constants\HttpStatus;
+use App\Auth\AuthContext;
+use App\Auth\StudentAccess;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\GradeCalculation\ListGradeCalculationsRequest;
 use App\Http\Requests\GradeCalculation\StoreGradeCalculationRequest;
 use App\Models\Student;
-use App\Services\GradeCalculationService;
+use App\Services\GradeCalculations\GradeCalculationService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 class GradeCalculationController extends Controller
 {
+    public function __construct(private readonly StudentAccess $access) {}
+
     public function index(
         ListGradeCalculationsRequest $request,
         GradeCalculationService $service
     ): JsonResponse {
         $this->authorizeAction($request);
+
+        // Only an admin may list every student's history at once.
+        if (! AuthContext::fromRequest($request)->isAdmin()) {
+            $this->requireStudentSelection($request);
+        }
+
         $studentCode = $this->selectedStudentCode($request);
 
         // A selected but unknown student must return an empty list, not all history.
@@ -57,20 +67,20 @@ class GradeCalculationController extends Controller
         if ($studentCode === null) {
             return ApiResponse::error(
                 __('errors.grade_calculation.student_only'),
-                HttpStatus::FORBIDDEN['code']
+                Response::HTTP_FORBIDDEN
             );
         }
 
         $student = Student::query()->where('student_code', $studentCode)->first();
 
         if ($student === null) {
-            return ApiResponse::error(__('errors.student.not_found'), HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error(__('errors.student.not_found'), Response::HTTP_NOT_FOUND);
         }
 
         return ApiResponse::success(
             $service->store($student, $request->validated()),
             __('success.grade_calculation.saved'),
-            HttpStatus::CREATED['code']
+            Response::HTTP_CREATED
         );
     }
 
@@ -95,10 +105,14 @@ class GradeCalculationController extends Controller
 
     private function authorizeAction(Request $request): void
     {
-        if ($this->currentRole($request) === null) {
+        if (! AuthContext::fromRequest($request)->actsAs([
+            AuthContext::ROLE_ADMIN,
+            AuthContext::ROLE_TEACHER,
+            AuthContext::ROLE_STUDENT,
+        ])) {
             throw new HttpResponseException(ApiResponse::error(
                 __('errors.grade_calculation.role_forbidden'),
-                HttpStatus::FORBIDDEN['code']
+                Response::HTTP_FORBIDDEN
             ));
         }
     }
@@ -108,7 +122,7 @@ class GradeCalculationController extends Controller
         if ($this->studentCode($request) === null && ! $request->filled('student_id')) {
             throw new HttpResponseException(ApiResponse::error(
                 __('errors.grade_calculation.student_required'),
-                HttpStatus::UNPROCESSABLE_ENTITY['code']
+                Response::HTTP_UNPROCESSABLE_ENTITY
             ));
         }
     }
@@ -125,42 +139,19 @@ class GradeCalculationController extends Controller
             return null;
         }
 
-        return Student::query()
-            ->whereKey($request->integer('student_id'))
-            ->value('student_code');
+        $student = Student::query()->find($request->integer('student_id'));
+
+        if ($student === null) {
+            return null;
+        }
+
+        $this->access->authorizeView($student);
+
+        return $student->student_code;
     }
 
     private function studentCode(Request $request): ?string
     {
-        $claims = $request->attributes->get('jwt_claims', []);
-        $studentCode = $claims['nontri_id'] ?? null;
-
-        if (
-            $this->currentRole($request) !== 'student'
-            || ! is_scalar($studentCode)
-            || trim((string) $studentCode) === ''
-        ) {
-            return null;
-        }
-
-        return trim((string) $studentCode);
-    }
-
-    private function currentRole(Request $request): ?string
-    {
-        $claims = $request->attributes->get('jwt_claims', []);
-        $roles = $claims['role'] ?? [];
-        $roles = is_array($roles) ? $roles : [$roles];
-        $currentRole = $claims['current_role'] ?? ($roles[0] ?? null);
-
-        if (
-            ! is_string($currentRole)
-            || ! in_array($currentRole, ['admin', 'teacher', 'student'], true)
-            || ! in_array($currentRole, $roles, true)
-        ) {
-            return null;
-        }
-
-        return $currentRole;
+        return AuthContext::fromRequest($request)->studentCode();
     }
 }

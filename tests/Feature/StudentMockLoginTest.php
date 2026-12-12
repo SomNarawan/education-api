@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Services\JwtIssuer;
+use App\Services\Auth\JwtIssuer;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -37,7 +37,7 @@ class StudentMockLoginTest extends TestCase
 
         $token = $this->token(['student']);
 
-        foreach (['/api/curriculum-categories', '/api/curriculum-plan-courses'] as $uri) {
+        foreach (['/api/curriculum-categories'] as $uri) {
             $this->assertNotSame(403, $this->withToken($token)->getJson($uri)->getStatusCode());
         }
     }

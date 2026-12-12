@@ -4,6 +4,7 @@ namespace App\Services\Students;
 
 use App\Constants\StudySemester;
 use App\Services\Storage\LocalJsonFileStore;
+use App\Services\Storage\StudentDataPaths;
 use App\Services\StudyPlans\StudentStudyPlanStore;
 use App\Services\StudyPlans\StudyPlanPayload;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -66,13 +67,9 @@ class AdvisorHistoryService
     }
 
     /** The latest term with grades of a student, or null when there are none. */
-    public function latestTermOf(string $studentCode): ?array
+    public function latestTermOf(int $studentId): ?array
     {
-        if (preg_match('/^\d{1,10}$/', $studentCode) !== 1) {
-            return null;
-        }
-
-        $payload = $this->read("data/grade_attempts/{$studentCode}.json") ?? [];
+        $payload = $this->read(StudentDataPaths::gradeAttempts($studentId)) ?? [];
         $attempts = array_values(array_filter(array_is_list($payload) ? $payload : ($payload['grade_attempts'] ?? []), 'is_array'));
         $latest = null;
         foreach ($attempts as $attempt) {
@@ -145,11 +142,11 @@ class AdvisorHistoryService
     }
 
     /** Preserve the importer's credit allocation, but reassess placements that need unit-aware evidence. */
-    public function reconcileUnits(string $studentCode, array $pending, int $studyPlanId): array
+    public function reconcileUnits(int $studentId, string $studentCode, array $pending, int $studyPlanId): array
     {
         $plan = $this->planOf($studyPlanId, $studentCode);
         $slots = $plan['data'] ?? [];
-        $payload = $this->read("data/grade_attempts/{$studentCode}.json") ?? [];
+        $payload = $this->read(StudentDataPaths::gradeAttempts($studentId)) ?? [];
         $source = $payload['grade_attempts'] ?? $payload;
         $attempts = is_array($source) ? array_filter($source, 'is_array') : [];
         $latest = null;
@@ -266,11 +263,7 @@ class AdvisorHistoryService
 
         foreach ($students as $student) {
             $code = (string) $student->student_code;
-            if (preg_match('/^\d{1,10}$/', $code) !== 1) {
-                continue;
-            }
-
-            $payload = $this->read("data/grade_attempts/{$code}.json") ?? [];
+            $payload = $this->read(StudentDataPaths::gradeAttempts((int) $student->id)) ?? [];
             $attempts = array_is_list($payload) ? $payload : ($payload['grade_attempts'] ?? []);
             $attempts = is_array($attempts) ? array_values(array_filter($attempts, 'is_array')) : [];
             if ($attempts === []) {

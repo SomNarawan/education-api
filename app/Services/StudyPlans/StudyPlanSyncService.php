@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Services\StudyPlans;
+
+use App\Constants\Status;
+use App\Contracts\CmisApi;
+use App\Exceptions\StudyPlanSyncException;
+use App\Models\Student;
+use App\Models\Sync;
+use Illuminate\Support\Facades\Cache;
+use Throwable;
+
+/**
+ * Brings one study plan up to date with CMIS and, when its courses changed,
+ * regenerates the JSON files of every student on that plan.
+ *
+ * Runs inside the request: a plan has at most a few hundred students and
+ * each one takes a fraction of a second.
+ */
+class StudyPlanSyncService
+{
+    private const FAILED_CODES_SHOWN = 20;
+
+    public function __construct(
+        private readonly CmisApi $cmisApi,
+        private readonly StudentStudyPlanStore $store,
+        private readonly StudentStudyPlanService $studyPlans,
+    ) {}
+
+    public function sync(int $curriculumId, int $studyPlanId, string $actor): Sync
+    {
+        $lock = Cache::lock("study-plan-sync:{$studyPlanId}", 900);
+
+        if (! $lock->get()) {
+            throw new StudyPlanSyncException(__('errors.sync.study_plan_running'));
+        }
+
+        try {
+            return $this->run($curriculumId, $studyPlanId, $actor);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function run(int $curriculumId, int $studyPlanId, string $actor): Sync
+    {
+        $planName = $this->planName($curriculumId, $studyPlanId);
+        $sync = Sync::start(Sync::TYPE_STUDY_PLAN, $actor);
+
+        try {
+            $result = $this->store->syncFromCmis($studyPlanId);
+            $lines = [
+                "แผนการเรียน: {$planName}",
+                'รายวิชาในแผน: '.($result['courses_changed'] ? 'มีการเปลี่ยนแปลง' : 'เป็นปัจจุบันแล้ว'),
+                'โครงสร้างหลักสูตร: '.($result['categories_changed'] ? 'มีการเปลี่ยนแปลง' : 'เป็นปัจจุบันแล้ว'),
+            ];
+
+            if (! $result['courses_changed']) {
+                $lines[] = 'ไม่ต้องอัปเดตข้อมูลนิสิต';
+
+                return $sync->markAsCompleted(0, 0, 0, 0, $actor, Status::SUCCESS, implode("\n", $lines));
+            }
+
+            [$updated, $failedCodes] = $this->regenerateStudents($studyPlanId, $result['courses']);
+            $lines[] = 'อัปเดตข้อมูลนิสิต: '.number_format($updated).' คน';
+
+            if ($failedCodes !== []) {
+                $shown = array_slice($failedCodes, 0, self::FAILED_CODES_SHOWN);
+                $more = count($failedCodes) - count($shown);
+                $lines[] = 'อัปเดตไม่สำเร็จ: '.number_format(count($failedCodes)).' คน ('
+                    .implode(', ', $shown)
+                    .($more > 0 ? " และอีก {$more} คน" : '')
+                    .')';
+            }
+
+            $status = match (true) {
+                $failedCodes === [] => Status::SUCCESS,
+                $updated === 0 => Status::FAILED,
+                default => Status::PARTIAL_SUCCESS,
+            };
+
+            return $sync->markAsCompleted(0, $updated, 0, count($failedCodes), $actor, $status, implode("\n", $lines));
+        } catch (Throwable $exception) {
+            try {
+                $sync->markAsFailed($exception->getMessage(), $actor);
+            } catch (Throwable) {
+                // Keep the CMIS or storage error for the API response.
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * Confirms the plan belongs to the curriculum and returns its Thai name.
+     */
+    private function planName(int $curriculumId, int $studyPlanId): string
+    {
+        foreach ($this->cmisApi->getCurriculumPlans($curriculumId) as $plan) {
+            if (is_array($plan) && (int) ($plan['id'] ?? 0) === $studyPlanId) {
+                $name = trim((string) ($plan['name_th'] ?? ''));
+
+                return $name !== '' ? $name : "แผน {$studyPlanId}";
+            }
+        }
+
+        throw new StudyPlanSyncException(__('errors.sync.study_plan_not_in_curriculum'));
+    }
+
+    /**
+     * @return array{0: int, 1: list<string>} updated count and the codes that failed
+     */
+    private function regenerateStudents(int $studyPlanId, array $courses): array
+    {
+        // Each student is quick, but a large plan can outlast PHP's default limit.
+        if (function_exists('set_time_limit')) {
+            @set_time_limit(0);
+        }
+
+        $updated = 0;
+        $failedCodes = [];
+
+        Student::query()
+            ->where('study_plan_id', $studyPlanId)
+            ->select(['id', 'student_code', 'study_plan_id'])
+            ->lazyById()
+            ->each(function (Student $student) use ($courses, &$updated, &$failedCodes): void {
+                try {
+                    $this->studyPlans->saveAndRecalculate($student, $courses);
+                    $updated++;
+                } catch (Throwable $exception) {
+                    report($exception);
+                    $failedCodes[] = (string) $student->student_code;
+                }
+            });
+
+        return [$updated, $failedCodes];
+    }
+}

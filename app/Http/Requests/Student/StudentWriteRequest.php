@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Student;
 
-use App\Constants\HttpStatus;
 use App\Constants\Status;
 use App\Contracts\CmisApi;
 use App\Helpers\ApiResponse;
@@ -11,6 +10,7 @@ use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\Response;
 
 class StudentWriteRequest extends FormRequest
 {
@@ -39,7 +39,7 @@ class StudentWriteRequest extends FormRequest
             'last_name_th' => $this->requiredRules(['string', 'max:50']),
             'first_name_en' => ['sometimes', 'nullable', 'string', 'max:50'],
             'last_name_en' => ['sometimes', 'nullable', 'string', 'max:50'],
-            'phone' => ['sometimes', 'nullable', 'string', 'max:10'],
+            'phone' => ['sometimes', 'nullable', 'string', $this->isMethod('post') ? 'digits:10' : 'max:10'],
             'email' => ['sometimes', 'nullable', 'email', 'max:50'],
 
             'teacher_id' => [
@@ -81,23 +81,15 @@ class StudentWriteRequest extends FormRequest
             'guardian_first_name_th' => ['sometimes', 'nullable', 'string', 'max:50'],
             'guardian_last_name_th' => ['sometimes', 'nullable', 'string', 'max:50'],
             'guardian_relationship_id' => ['sometimes', 'nullable', 'integer', 'exists:relationships,id'],
-            'guardian_phone' => ['sometimes', 'nullable', 'string', 'max:10'],
+            'guardian_phone' => ['sometimes', 'nullable', 'string', $this->isMethod('post') ? 'digits:10' : 'max:10'],
         ];
     }
 
     public function messages(): array
     {
         return [
-            'required' => 'กรุณาระบุ :attribute',
-            'required_with' => 'กรุณาระบุ :attribute เมื่อมีการระบุ :values',
-            'string' => ':attribute ต้องเป็นข้อความ',
-            'integer' => ':attribute ต้องเป็นจำนวนเต็ม',
-            'max.string' => ':attribute ต้องยาวไม่เกิน :max ตัวอักษร',
-            'min.numeric' => ':attribute ต้องมีค่าอย่างน้อย :min',
-            'between.numeric' => ':attribute ต้องมีค่าระหว่าง :min ถึง :max',
-            'email' => 'รูปแบบ :attribute ไม่ถูกต้อง',
-            'exists' => 'ไม่พบ :attribute ที่เลือก',
-            'in' => ':attribute ที่เลือกไม่ถูกต้อง',
+            // Generic rule messages come from lang/th/validation.php, as
+            // for every other request.
             'student_code.regex' => 'รหัสนิสิตต้องเป็นตัวเลขเท่านั้น',
             'student_code.unique' => 'รหัสนิสิตนี้มีอยู่ในระบบแล้ว',
             'student_id_card.unique' => 'เลขประจำตัวประชาชนนี้มีอยู่ในระบบแล้ว',
@@ -141,7 +133,7 @@ class StudentWriteRequest extends FormRequest
         throw new HttpResponseException(
             ApiResponse::error(
                 __('errors.student.invalid_data'),
-                HttpStatus::UNPROCESSABLE_ENTITY['code'],
+                Response::HTTP_UNPROCESSABLE_ENTITY,
                 $validator->errors()->toArray(),
             ),
         );

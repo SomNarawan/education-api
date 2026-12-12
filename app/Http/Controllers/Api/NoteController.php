@@ -2,7 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Constants\HttpStatus;
+use App\Auth\AuthContext;
+use App\Auth\StudentAccess;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Note\ListNotesRequest;
@@ -10,16 +11,29 @@ use App\Http\Requests\Note\StoreNoteRequest;
 use App\Http\Responses\NoteListResponse;
 use App\Models\Note;
 use App\Models\NoteType;
+use App\Models\Student;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 class NoteController extends Controller
 {
+    public function __construct(private readonly StudentAccess $access) {}
+
+    private function authorizeStudent(int $studentId): void
+    {
+        $this->access->authorizeView(
+            Student::query()->findOrFail($studentId)
+        );
+    }
+
     /**
      * API: GET /api/notes?student_id={id}
      */
     public function index(ListNotesRequest $request): JsonResponse
     {
+        $this->authorizeStudent((int) $request->validated('student_id'));
+
         $notes = Note::withTrashed()
             ->with('noteType')
             ->where('student_id', $request->validated('student_id'))
@@ -38,6 +52,8 @@ class NoteController extends Controller
     public function store(StoreNoteRequest $request): JsonResponse
     {
         $validated = $request->validated();
+        $this->authorizeStudent((int) $validated['student_id']);
+
         $isOther = NoteType::query()
             ->whereKey($validated['note_type_id'])
             ->where('note', 'อื่นๆ')
@@ -47,7 +63,7 @@ class NoteController extends Controller
         if ($createdBy === null) {
             return ApiResponse::error(
                 __('errors.common.actor_missing'),
-                HttpStatus::UNPROCESSABLE_ENTITY['code']
+                Response::HTTP_UNPROCESSABLE_ENTITY
             );
         }
 
@@ -62,7 +78,7 @@ class NoteController extends Controller
         return ApiResponse::success(
             new NoteListResponse($note),
             __('success.note.created'),
-            HttpStatus::CREATED['code']
+            Response::HTTP_CREATED
         );
     }
 
@@ -74,7 +90,7 @@ class NoteController extends Controller
         $note = Note::query()->find($id);
 
         if ($note === null) {
-            return ApiResponse::error(__('errors.note.not_found'), HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error(__('errors.note.not_found'), Response::HTTP_NOT_FOUND);
         }
 
         $deletedBy = $this->actorFromJwt($request);
@@ -82,8 +98,12 @@ class NoteController extends Controller
         if ($deletedBy === null) {
             return ApiResponse::error(
                 __('errors.common.actor_missing'),
-                HttpStatus::UNPROCESSABLE_ENTITY['code']
+                Response::HTTP_UNPROCESSABLE_ENTITY
             );
+        }
+
+        if (! AuthContext::fromRequest($request)->isAdmin() && $note->created_by !== $deletedBy) {
+            return ApiResponse::error(__('errors.note.delete_forbidden'), Response::HTTP_FORBIDDEN);
         }
 
         $note->forceFill(['deleted_by' => $deletedBy])->save();

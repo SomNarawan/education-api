@@ -6,7 +6,7 @@ use App\Constants\Status;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Models\Student;
-use App\Services\CmisService;
+use App\Services\External\CmisService;
 use App\Services\Students\AdvisorWarehouseBacklog;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;

@@ -2,14 +2,15 @@
 
 namespace App\Helpers;
 
-use App\Constants\HttpStatus;
+use App\Http\Middleware\AssignRequestId;
+use Symfony\Component\HttpFoundation\Response;
 
 class ApiResponse
 {
     public static function success($data = null, ?string $message = null, ?int $status = null)
     {
         $message ??= __('success.default');
-        $status ??= HttpStatus::OK['code'];
+        $status ??= Response::HTTP_OK;
 
         return response()->json([
             'success' => true,
@@ -24,7 +25,7 @@ class ApiResponse
     public static function error(?string $message = null, ?int $status = null, $errors = null, ?string $code = null)
     {
         $message ??= __('errors.internal_server');
-        $status ??= HttpStatus::INTERNAL_SERVER_ERROR['code'];
+        $status ??= Response::HTTP_INTERNAL_SERVER_ERROR;
 
         $body = ['success' => false];
 
@@ -32,9 +33,19 @@ class ApiResponse
             $body['code'] = $code;
         }
 
-        return response()->json($body + [
+        $body += [
             'message' => $message,
             'errors' => $errors,
-        ], $status, [], JSON_UNESCAPED_UNICODE);
+        ];
+
+        // A server fault: give the client the id that tags this request's
+        // log lines, so whoever reports it can quote it.
+        $requestId = request()->attributes->get(AssignRequestId::ATTRIBUTE);
+
+        if ($status >= Response::HTTP_INTERNAL_SERVER_ERROR && $requestId !== null) {
+            $body['request_id'] = $requestId;
+        }
+
+        return response()->json($body, $status, [], JSON_UNESCAPED_UNICODE);
     }
 }

@@ -2,18 +2,20 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Constants\HttpStatus;
-use App\Constants\Status;
+use App\Exceptions\StudyPlanSyncException;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StudyPlan\SyncStudyPlanRequest;
+use App\Http\Requests\Sync\ListSyncsRequest;
 use App\Http\Responses\SyncResponse;
 use App\Models\Sync;
 use App\Models\SyncType;
-use App\Services\SystemMasterDataSyncService;
+use App\Services\StudyPlans\StudyPlanSyncService;
+use App\Services\SystemMasterData\SystemMasterDataSyncService;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 class SyncController extends Controller
@@ -21,16 +23,9 @@ class SyncController extends Controller
     /**
      * API: GET /api/syncs
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListSyncsRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'sync_type' => ['nullable', 'integer', 'min:1'],
-            'status' => [
-                'nullable',
-                'string',
-                Rule::in(Status::syncStatuses()),
-            ],
-        ]);
+        $validated = $request->validated();
 
         $latestSyncIds = Sync::query()
             ->selectRaw('sync_type, MAX(id) AS latest_sync_id')
@@ -45,6 +40,7 @@ class SyncController extends Controller
                 Sync::TYPE_SYSTEM_FACULTY,
                 Sync::TYPE_SYSTEM_DEPARTMENT,
                 Sync::TYPE_ACADEMIC_CALENDAR,
+                Sync::TYPE_STUDY_PLAN,
             ])
             ->leftJoinSub(
                 $latestSyncIds,
@@ -116,6 +112,40 @@ class SyncController extends Controller
         );
     }
 
+    /**
+     * API: POST /api/study-plans/sync
+     */
+    public function studyPlan(
+        SyncStudyPlanRequest $request,
+        StudyPlanSyncService $syncService
+    ): JsonResponse {
+        try {
+            $actor = $this->actorFromJwt($request) ?? 'system';
+            $sync = $syncService->sync(
+                (int) $request->validated('curriculum_id'),
+                (int) $request->validated('study_plan_id'),
+                $actor
+            );
+
+            return ApiResponse::success(
+                new SyncResponse($sync),
+                __('success.sync.completed')
+            );
+        } catch (StudyPlanSyncException $exception) {
+            return ApiResponse::error(
+                $exception->getMessage(),
+                Response::HTTP_CONFLICT
+            );
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return ApiResponse::error(
+                __('errors.sync.study_plan_failed'),
+                Response::HTTP_INTERNAL_SERVER_ERROR
+            );
+        }
+    }
+
     private function runSystemSync(
         Request $request,
         SystemMasterDataSyncService $syncService,
@@ -134,7 +164,7 @@ class SyncController extends Controller
 
             return ApiResponse::error(
                 __('errors.sync.master_data_failed'),
-                HttpStatus::INTERNAL_SERVER_ERROR['code']
+                Response::HTTP_INTERNAL_SERVER_ERROR
             );
         }
     }

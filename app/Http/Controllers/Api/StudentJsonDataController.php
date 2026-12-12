@@ -2,21 +2,24 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Constants\HttpStatus;
+use App\Auth\StudentAccess;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Models\Student;
 use App\Services\Storage\LocalJsonFileStore;
+use App\Services\Storage\StudentDataPaths;
 use App\Services\Students\StudentAcademicOverviewService;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Storage;
 use JsonException;
+use Symfony\Component\HttpFoundation\Response;
 
 class StudentJsonDataController extends Controller
 {
     public function __construct(
         private readonly StudentAcademicOverviewService $academicOverview,
         private readonly LocalJsonFileStore $jsonFiles,
+        private readonly StudentAccess $access,
     ) {}
 
     /**
@@ -24,18 +27,14 @@ class StudentJsonDataController extends Controller
      */
     public function academicOverview(int $id): JsonResponse
     {
-        $student = Student::query()->find($id);
-
-        if ($student === null) {
-            return ApiResponse::error(__('errors.student.not_found'), HttpStatus::NOT_FOUND['code']);
-        }
+        $student = $this->visibleStudent($id);
 
         try {
             $data = $this->academicOverview->get($student);
         } catch (JsonException $exception) {
             return ApiResponse::error(
                 __('errors.student.academic_overview_invalid'),
-                HttpStatus::INTERNAL_SERVER_ERROR['code'],
+                Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['section' => $exception->getMessage()],
             );
         }
@@ -48,18 +47,14 @@ class StudentJsonDataController extends Controller
      */
     public function unattemptedCourses(int $id): JsonResponse
     {
-        $student = Student::query()->find($id);
-
-        if ($student === null) {
-            return ApiResponse::error(__('errors.student.not_found'), HttpStatus::NOT_FOUND['code']);
-        }
+        $student = $this->visibleStudent($id);
 
         try {
             $data = $this->academicOverview->unattemptedCourses($student);
         } catch (JsonException $exception) {
             return ApiResponse::error(
                 __('errors.student.unattempted_courses_invalid'),
-                HttpStatus::INTERNAL_SERVER_ERROR['code'],
+                Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['section' => $exception->getMessage()],
             );
         }
@@ -68,23 +63,25 @@ class StudentJsonDataController extends Controller
     }
 
     /**
-     * API: GET /api/students/{studentCode}/enrollments
+     * API: GET /api/students/{id}/enrollments
      */
-    public function enrollments(string $studentCode): JsonResponse
+    public function enrollments(int $id): JsonResponse
     {
-        $path = "data/enrollments/{$studentCode}.json";
+        $studentCode = $this->visibleStudent($id)->student_code;
+
+        $path = StudentDataPaths::enrollments($id);
 
         try {
             $enrollment = $this->jsonFiles->read($path);
         } catch (JsonException) {
             return ApiResponse::error(
                 __('errors.student.enrollment_invalid'),
-                HttpStatus::INTERNAL_SERVER_ERROR['code']
+                Response::HTTP_INTERNAL_SERVER_ERROR
             );
         }
 
         if ($enrollment === null) {
-            return ApiResponse::error(__('errors.student.enrollment_not_found'), HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error(__('errors.student.enrollment_not_found'), Response::HTTP_NOT_FOUND);
         }
 
         return ApiResponse::success([
@@ -94,16 +91,18 @@ class StudentJsonDataController extends Controller
     }
 
     /**
-     * API: GET /api/students/{studentCode}/enrollment-statuses
+     * API: GET /api/students/{id}/enrollment-statuses
      */
-    public function enrollmentStatuses(string $studentCode): JsonResponse
+    public function enrollmentStatuses(int $id): JsonResponse
     {
+        $studentCode = $this->visibleStudent($id)->student_code;
+
         return $this->loadBundle(
             $studentCode,
             [
-                'enrollment_not_pass' => "data/enrollments_not_pass/{$studentCode}.json",
-                'enrollment_pass' => "data/enrollments_pass/{$studentCode}.json",
-                'enrollment_over' => "data/enrollments_over/{$studentCode}.json",
+                'enrollment_not_pass' => StudentDataPaths::enrollmentsNotPass($id),
+                'enrollment_pass' => StudentDataPaths::enrollmentsPass($id),
+                'enrollment_over' => StudentDataPaths::enrollmentsOver($id),
             ],
             __('errors.student.enrollment_status_not_found'),
             __('success.student.enrollment_statuses_loaded'),
@@ -111,16 +110,15 @@ class StudentJsonDataController extends Controller
     }
 
     /**
-     * API: GET /api/students/{studentCode}/performance-summary
+     * API: GET /api/students/{id}/performance-summary
      */
-    public function performanceSummary(string $studentCode): JsonResponse
+    public function performanceSummary(int $id): JsonResponse
     {
+        $studentCode = $this->visibleStudent($id)->student_code;
+
         $groupFiles = array_values(array_filter(
-            Storage::disk('local')->files('data/graph/by_group'),
-            fn (string $path) => preg_match(
-                '/\/'.preg_quote($studentCode, '/').'_(\d+)\.json$/',
-                $path,
-            ) === 1,
+            $this->jsonFiles->files(StudentDataPaths::GRAPH_BY_GROUP_DIRECTORY),
+            fn (string $path) => StudentDataPaths::isGraphByGroupOf($path, $id),
         ));
         usort($groupFiles, 'strnatcasecmp');
         $groupSections = [];
@@ -132,13 +130,33 @@ class StudentJsonDataController extends Controller
         return $this->loadBundle(
             $studentCode,
             [
-                'by_credit' => "data/graph/by_credit/{$studentCode}.json",
+                'by_credit' => StudentDataPaths::graphByCredit($id),
                 'by_group' => $groupSections,
-                'by_semester' => "data/graph/by_semester/{$studentCode}.json",
+                'by_semester' => StudentDataPaths::graphBySemester($id),
             ],
             __('errors.student.graph_not_found'),
             __('success.student.graph_loaded'),
         );
+    }
+
+    /**
+     * The student, after checking the caller may see them.
+     *
+     * @throws HttpResponseException 404 when there is no such student, 403 when hidden
+     */
+    private function visibleStudent(int $id): Student
+    {
+        $student = Student::query()->find($id);
+
+        if ($student === null) {
+            throw new HttpResponseException(
+                ApiResponse::error(__('errors.student.not_found'), Response::HTTP_NOT_FOUND)
+            );
+        }
+
+        $this->access->authorizeView($student);
+
+        return $student;
     }
 
     /**
@@ -182,13 +200,13 @@ class StudentJsonDataController extends Controller
         } catch (JsonException $exception) {
             return ApiResponse::error(
                 __('errors.student.json_invalid'),
-                HttpStatus::INTERNAL_SERVER_ERROR['code'],
+                Response::HTTP_INTERNAL_SERVER_ERROR,
                 ['section' => $exception->getMessage()],
             );
         }
 
         if ($loadedFiles === 0) {
-            return ApiResponse::error($notFoundMessage, HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error($notFoundMessage, Response::HTTP_NOT_FOUND);
         }
 
         $data['missing_sections'] = $missingSections;

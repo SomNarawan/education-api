@@ -4,11 +4,10 @@ namespace Tests\Feature;
 
 use App\Http\Requests\PortalMain\GetUserDetailsBulkRequest;
 use App\Services\PortalMain\PortalMainStudentService;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\BuildsSchoolRecords;
 use Tests\TestCase;
 
 /**
@@ -17,6 +16,7 @@ use Tests\TestCase;
  */
 class PortalMainStudentApiTest extends TestCase
 {
+    use BuildsSchoolRecords;
     use RefreshDatabase;
 
     private const API = '/api/portal-main-student';
@@ -29,36 +29,17 @@ class PortalMainStudentApiTest extends TestCase
 
         config(['portal_main_api.api_key' => self::API_KEY]);
 
-        // The real system_departments table has no `status` column, so the
-        // queries must bypass SystemDepartment's active-status scope.
-        Schema::create('system_departments', function (Blueprint $table) {
-            $table->id();
-            $table->string('th_name');
-            $table->string('en_name')->nullable();
-        });
-        Schema::create('students', function (Blueprint $table) {
-            $table->id();
-            $table->string('student_code');
-            $table->string('first_name_th')->nullable();
-            $table->string('last_name_th')->nullable();
-            $table->string('first_name_en')->nullable();
-            $table->string('last_name_en')->nullable();
-            $table->string('email')->nullable();
-            $table->unsignedBigInteger('system_department_id')->nullable();
-            $table->timestamps();
-            $table->softDeletes();
-        });
-
-        DB::table('system_departments')->insert([
-            ['id' => 1, 'th_name' => 'ภาควิชาวิศวกรรมคอมพิวเตอร์', 'en_name' => 'Department of Computer Engineering'],
-            ['id' => 2, 'th_name' => 'ภาควิชาวิศวกรรมโยธา', 'en_name' => 'Department of Civil Engineering'],
-        ]);
-        DB::table('students')->insert([
-            $this->student('6020501361', 'นราวัลย์', 'เอี่ยมสอาด', 'Narawan', 'Iamsaard', 'narawan.i@ku.th', 1),
-            $this->student('6400000002', 'สมหญิง', 'ใจดี', 'Somying', 'Jaidee', 'somying.j@ku.th', 1),
-            $this->student('6400000003', 'สมชาย', 'ใจดี', 'Somchai', 'Jaidee', 'somchai.j@ku.th', 2),
-            $this->student('6400000004', 'ไม่มี', 'ภาควิชา', null, null, 'no_department@ku.th', null),
-        ]);
+        $this->seedMasterData();
+        // Department 2 is inactive: Portal Main must still report it.
+        $this->insertDepartment(1, 1, ['th_name' => 'ภาควิชาวิศวกรรมคอมพิวเตอร์', 'en_name' => 'Department of Computer Engineering']);
+        $this->insertDepartment(2, 1, ['th_name' => 'ภาควิชาวิศวกรรมโยธา', 'en_name' => 'Department of Civil Engineering', 'status' => 'inactive']);
+        $this->insertStudent($this->student('6020501361', 'นราวัลย์', 'เอี่ยมสอาด', 'Narawan', 'Iamsaard', 'narawan.i@ku.th', 1));
+        $this->insertStudent($this->student('6400000002', 'สมหญิง', 'ใจดี', 'Somying', 'Jaidee', 'somying.j@ku.th', 1));
+        $this->insertStudent($this->student('6400000003', 'สมชาย', 'ใจดี', 'Somchai', 'Jaidee', 'somchai.j@ku.th', 2));
+        // The schema requires a department; this student's row has gone. The
+        // deferred key check never runs: RefreshDatabase rolls the test back.
+        DB::statement('PRAGMA defer_foreign_keys = ON');
+        $this->insertStudent($this->student('6400000004', 'ไม่มี', 'ภาควิชา', null, null, 'no_department@ku.th', 999));
 
         $this->withHeader('X-API-KEY', self::API_KEY);
     }
@@ -247,10 +228,9 @@ class PortalMainStudentApiTest extends TestCase
     public function test_searches_return_at_most_the_maximum_of_results(): void
     {
         $max = PortalMainStudentService::MAX_SEARCH_RESULTS;
-        DB::table('students')->insert(array_map(
-            fn (int $i) => $this->student(sprintf('65%08d', $i), 'นิสิต', 'จำนวนมาก', null, null, null, 2),
-            range(1, $max + 1),
-        ));
+        foreach (range(1, $max + 1) as $i) {
+            $this->insertStudent($this->student(sprintf('65%08d', $i), 'นิสิต', 'จำนวนมาก', null, null, null, 2));
+        }
 
         $byAny = $this->get(self::API.'/search-nontri-by-any?'.http_build_query(['search' => 'จำนวนมาก']))->assertOk();
         $byFields = $this->get(self::API.'/search-nontri?'.http_build_query(['fullName' => 'จำนวนมาก']))->assertOk();
@@ -276,7 +256,7 @@ class PortalMainStudentApiTest extends TestCase
         ?string $firstNameEn,
         ?string $lastNameEn,
         ?string $email,
-        ?int $departmentId,
+        int $departmentId,
     ): array {
         return [
             'student_code' => $code,

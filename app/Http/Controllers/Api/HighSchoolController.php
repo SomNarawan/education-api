@@ -2,16 +2,16 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Constants\HttpStatus;
 use App\Constants\Status;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\HighSchool\HighSchoolWriteRequest;
-use App\Http\Requests\HighSchool\UpdateHighSchoolStatusRequest;
+use App\Http\Requests\UpdateStatusRequest;
 use App\Http\Responses\HighSchoolListResponse;
 use App\Http\Responses\HighSchoolResponse;
 use App\Models\HighSchool;
 use Illuminate\Http\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class HighSchoolController extends Controller
 {
@@ -50,7 +50,7 @@ class HighSchoolController extends Controller
             ->find($id);
 
         if ($highSchool === null) {
-            return ApiResponse::error(__('errors.high_school.not_found'), HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error(__('errors.high_school.not_found'), Response::HTTP_NOT_FOUND);
         }
 
         return ApiResponse::success(
@@ -69,7 +69,7 @@ class HighSchoolController extends Controller
         if ($actor === null) {
             return ApiResponse::error(
                 __('errors.common.actor_missing'),
-                HttpStatus::UNPROCESSABLE_ENTITY['code']
+                Response::HTTP_UNPROCESSABLE_ENTITY
             );
         }
 
@@ -85,7 +85,7 @@ class HighSchoolController extends Controller
         return ApiResponse::success(
             (new HighSchoolResponse($highSchool))->resolve(),
             __('success.high_school.created'),
-            HttpStatus::CREATED['code']
+            Response::HTTP_CREATED
         );
     }
 
@@ -97,7 +97,7 @@ class HighSchoolController extends Controller
         $highSchool = HighSchool::query()->find($id);
 
         if ($highSchool === null) {
-            return ApiResponse::error(__('errors.high_school.not_found'), HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error(__('errors.high_school.not_found'), Response::HTTP_NOT_FOUND);
         }
 
         $actor = $this->actorFromJwt($request);
@@ -105,7 +105,7 @@ class HighSchoolController extends Controller
         if ($actor === null) {
             return ApiResponse::error(
                 __('errors.common.actor_missing'),
-                HttpStatus::UNPROCESSABLE_ENTITY['code']
+                Response::HTTP_UNPROCESSABLE_ENTITY
             );
         }
 
@@ -125,12 +125,12 @@ class HighSchoolController extends Controller
     /**
      * API: PATCH /api/high-schools/{id}/status
      */
-    public function updateStatus(UpdateHighSchoolStatusRequest $request, int $id): JsonResponse
+    public function updateStatus(UpdateStatusRequest $request, int $id): JsonResponse
     {
         $highSchool = HighSchool::query()->find($id);
 
         if ($highSchool === null) {
-            return ApiResponse::error(__('errors.high_school.not_found'), HttpStatus::NOT_FOUND['code']);
+            return ApiResponse::error(__('errors.high_school.not_found'), Response::HTTP_NOT_FOUND);
         }
 
         $actor = $this->actorFromJwt($request);
@@ -138,7 +138,7 @@ class HighSchoolController extends Controller
         if ($actor === null) {
             return ApiResponse::error(
                 __('errors.common.actor_missing'),
-                HttpStatus::UNPROCESSABLE_ENTITY['code']
+                Response::HTTP_UNPROCESSABLE_ENTITY
             );
         }
 

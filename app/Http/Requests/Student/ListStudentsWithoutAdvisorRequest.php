@@ -1,0 +1,17 @@
+<?php
+
+namespace App\Http\Requests\Student;
+
+use App\Rules\ValidStudyPlan;
+use Illuminate\Foundation\Http\FormRequest;
+
+class ListStudentsWithoutAdvisorRequest extends FormRequest
+{
+    public function rules(): array
+    {
+        return [
+            'study_plan_id' => ['required', 'integer', app(ValidStudyPlan::class)],
+            'student_status_id' => ['required', 'integer', 'exists:student_statuses,id'],
+        ];
+    }
+}

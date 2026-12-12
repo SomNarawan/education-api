@@ -32,7 +32,7 @@ flowchart LR
 
 ประเด็นสำคัญของสถาปัตยกรรม:
 
-- ตารางข้อมูลหลักไม่ได้ถูกสร้างครบจาก migration ใน repository นี้ แต่คาดว่าจะมาจาก SQL dump หรือฐานข้อมูลที่ทีมจัดเตรียม
+- โครงสร้างทุกตารางอยู่ใน `database/migrations` และข้อมูลตั้งต้น (จังหวัด/อำเภอ/ตำบล, master data) อยู่ใน `database/seeders`
 - Staff เข้าสู่ระบบด้วย KU All Login ผ่าน ENG Main แล้ว API นี้ออก JWT ของตัวเอง (HMAC) และตรวจสอบด้วย middleware ที่เขียนเอง token ของ portal เก็บเข้ารหัสไว้ฝั่ง server เท่านั้น
 - ข้อมูลเกรดและแผนการเรียนถูกสร้างเป็น JSON แยกรายรหัสนิสิต ไม่ได้เก็บรายละเอียดรายวิชาทั้งหมดในฐานข้อมูล
 - การสร้างหรือเปลี่ยนแผนการเรียนของนิสิตจะดึงข้อมูลจาก CMIS บันทึก snapshot และคำนวณไฟล์ผลการเรียนใหม่
@@ -52,10 +52,12 @@ flowchart LR
 
 - เก็บรายวิชาและโครงสร้างหลักสูตรจาก CMIS ร่วมกันตาม `study_plan_id` ใน `data/study_plans/{studyPlanId}/` และใช้ไฟล์เดิมเมื่อสร้างนิสิตในแผนที่มีข้อมูลแล้ว
 - เมื่อประมวลผลการนำเข้าเกรด ระบบจะดึงรายวิชาและโครงสร้างหลักสูตรใหม่จาก CMIS ครั้งเดียวต่อแผนในรอบนั้น แล้วอัปเดตไฟล์กลางก่อนคำนวณผลการเรียน หากดึงข้อมูลไม่สำเร็จ แถวของแผนนั้นจะถูกรายงานว่านำเข้าไม่สำเร็จ
-- เมื่อสร้างนิสิต ระบบจะสร้าง `data/enrollments/{studentCode}.json` จากแผนการเรียนทันที แม้ยังไม่มีผลการเรียน
+- เมื่อสร้างนิสิต ระบบจะสร้าง `data/enrollments/{studentId}.json` จากแผนการเรียนทันที แม้ยังไม่มีผลการเรียน
 - นำเข้าเกรดจาก Excel ผ่าน queue และสร้างไฟล์ JSON สำหรับการลงทะเบียน วิชาที่ผ่าน/ไม่ผ่าน/เกินแผน และกราฟสรุป
-- เก็บ `source_import_id` ระดับไฟล์ใน `data/grade_attempts/{studentCode}.json` เพื่ออ้างถึงงานนำเข้าล่าสุด
-- รองรับการล้างผลการเรียนทั้งหมดหรือเฉพาะภาคการศึกษาก่อนหน้าผ่าน `DELETE /api/students/{studentCode}/grades`
+- เก็บ `source_import_id` ระดับไฟล์ใน `data/grade_attempts/{studentId}.json` เพื่ออ้างถึงงานนำเข้าล่าสุด
+- ไฟล์ JSON รายนิสิตทุกไฟล์ใน `data/` ตั้งชื่อตาม `students.id` ไม่ใช่รหัสนิสิต จึงแก้รหัสนิสิตได้โดยข้อมูลเกรดไม่หลุด ไฟล์นำเข้าเกรดยังใช้รหัสนิสิตเพื่อหานิสิตเหมือนเดิม
+- server ที่ยังมีไฟล์ชื่อตามรหัสนิสิตแบบเดิม ให้ backup โฟลเดอร์ `data/` ก่อน แล้วรัน `php artisan students:migrate-json-files --dry-run` เพื่อดูรายการ จากนั้นรันโดยไม่ใส่ `--dry-run` ไฟล์ที่ไม่ตรงกับนิสิตคนใด (orphan) จะถูกแสดงไว้เฉยๆ ถ้าต้องการลบให้เพิ่ม `--prune-orphans`
+- รองรับการล้างผลการเรียนทั้งหมดหรือเฉพาะภาคการศึกษาก่อนหน้าผ่าน `DELETE /api/students/{id}/grades`
 
 ### Master data และระบบภายนอก
 
@@ -77,7 +79,7 @@ flowchart LR
 | Testing / style | PHPUnit 11, Laravel Pint |
 | External services | CMIS API, Personnel API |
 
-`laravel/sanctum` ยังอยู่ใน dependencies จาก Laravel skeleton แต่ endpoint ปัจจุบันใช้ `AuthenticateJwt` ไม่ได้ใช้ Sanctum ในการยืนยันตัวตน
+การยืนยันตัวตนใช้ `AuthenticateJwt` ที่เขียนเอง (ไม่มี Sanctum และไม่มีตาราง `users`)
 
 ## Requirements
 
@@ -89,7 +91,7 @@ flowchart LR
 
 ## การติดตั้งแบบ local
 
-> `.env.example` ยังใช้ค่าเริ่มต้นแบบ Laravel skeleton (`sqlite`, database session/cache/queue) จึงต้องแก้ค่าให้ตรงกับ environment ก่อนเปิดระบบ
+> `.env.example` ยังใช้ค่าเริ่มต้นแบบ Laravel skeleton (`sqlite`, database queue) จึงต้องแก้ค่าให้ตรงกับ environment ก่อนเปิดระบบ
 
 ```bash
 git clone <repo-url> education-api
@@ -152,16 +154,35 @@ API จะอยู่ที่ `http://localhost:8000/api` และ health che
 composer run dev
 ```
 
-เมื่อใช้ `QUEUE_CONNECTION=database` ต้องมีตาราง `jobs`/`failed_jobs` และเปิด queue worker ไว้ตลอดเวลา หากเลือก database driver ให้ session หรือ cache ด้วย ต้องมีตารางของส่วนนั้นเช่นกัน ส่วน `QUEUE_CONNECTION=sync` จะประมวลผลงานนำเข้าเกรดภายใน request โดยไม่ต้องมี worker
+เมื่อใช้ `QUEUE_CONNECTION=database` ต้องมีตาราง `jobs`/`failed_jobs` และเปิด queue worker ไว้ตลอดเวลา หากเลือก database driver ให้ session หรือ cache ด้วย ต้องมีตารางของส่วนนั้นเช่นกัน ระบบตั้งใจให้นำเข้าเกรดทำงานเบื้องหลัง บนเครื่อง dev ที่ไม่ใช้ docker ให้รัน `composer run dev` (มี queue listener) หรือ `php artisan queue:work` ค้างไว้ ถ้าตั้ง `QUEUE_CONNECTION=sync` งานจะรันจบใน request ของการอัปโหลดแทน (ใช้ทดสอบได้ แต่ไฟล์ใหญ่อาจ timeout)
 
 ## Database setup
 
-โฟลเดอร์ `database/migrations` มีตารางพื้นฐานจาก Laravel แต่ยังไม่มี migration สำหรับตารางโดเมนหลักเดิม ดังนั้น:
+`database/migrations` คือโครงสร้างตั้งต้นของฐานข้อมูล 1 ไฟล์ต่อ 1 ตาราง (`2026_12_12_0000NN_create_<table>_table.php`) เรียงตามลำดับที่ตารางอ้างถึงกัน และ `database/seeders` ใส่ข้อมูลตั้งต้น ทุกไฟล์ใช้ `App\Database\TableMigration` (`app/Database/TableMigration.php`) ซึ่งทำงานดังนี้
 
-1. ขอ SQL dump ของ `education_dss` หรือสิทธิ์เข้าถึงฐานข้อมูลจากทีม
-2. Import schema/data แล้วตั้งค่า `DB_*` ใน `.env`
-3. อย่ารัน `php artisan migrate` กับฐานข้อมูลที่ใช้งานร่วมกันโดยไม่ตรวจ migration และยืนยันกับผู้ดูแลฐานข้อมูลก่อน
-4. Portal login ต้องมีตาราง `auth_sessions` จาก migration — `docker compose` บนเครื่อง dev ไม่รัน migrate ให้เอง จึงต้องรัน `docker compose exec -u www-data backend php artisan migrate --force` หนึ่งครั้งหลัง pull (ไม่งั้น login จะตอบ 500 `Table 'auth_sessions' doesn't exist`)
+- ถ้ายังไม่มีตาราง: สร้างใหม่ทั้งตาราง
+- ถ้ามีตารางอยู่แล้ว: เพิ่มเฉพาะ column, index และ foreign key ที่ขาด ไม่แก้ type และไม่ลบ column ที่มีอยู่ ข้อมูลจึงไม่หาย (ก่อนเพิ่ม foreign key จะเช็กว่ามีแถวที่อ้างถึงข้อมูลที่ไม่มีอยู่หรือไม่ ถ้ามี migration จะหยุดและบอกจำนวน)
+
+migration ไม่ลบตารางหรือ index ใด ๆ และไม่มีตาราง starter ของ Laravel ที่ระบบไม่ได้ใช้ (`users`, `password_reset_tokens`, `sessions`, `personal_access_tokens`, `cache`, `cache_locks`, `job_batches`): ระบบไม่มี login ของตัวเอง (ใช้ portal หรือ mock login ที่ออก JWT และเก็บ session ใน `auth_sessions`) ทุก route เป็น API ที่ไม่ใช้ session ของ Laravel cache ใช้ `CACHE_STORE=file` และไม่มีงานแบบ batch
+
+ฐานข้อมูลใหม่:
+
+```bash
+php artisan migrate --seed
+```
+
+ฐานข้อมูลที่มีอยู่แล้ว (สร้างจาก SQL dump หรือจาก migration ชุดเก่า): รัน `php artisan migrate --force` ได้เลย ไฟล์ตั้งต้นจะเติมเฉพาะส่วนที่ขาด record ของ migration ชุดเก่าที่ค้างอยู่ในตาราง `migrations` ไม่มีผลอะไร ตาราง starter ที่ไม่ได้ใช้ข้างบนและ index ซ้ำ `idx_student_teacher_id` ที่ฐานข้อมูลเก่าอาจยังมีอยู่จะไม่ถูกลบ `schema:diff` จะแสดงเป็น `-` ให้ลบเองถ้าต้องการ
+
+ข้อมูลตั้งต้น `php artisan db:seed --force` รันซ้ำได้ทุกเมื่อ:
+
+- `ReferenceDataSeeder` จังหวัด อำเภอ ตำบล (`database/data/*.csv`) `sync_types` และ `import_types` — ถ้าแถวหายหรือถูกแก้จะถูกเติม/แก้กลับให้ตรงต้นฉบับ
+- `MasterDataSeeder` คำนำหน้า ช่องทางรับเข้า ประเภทบันทึก ความสัมพันธ์ สถานภาพนิสิต — เพิ่มเฉพาะแถวที่ยังไม่มี ไม่ทับค่าที่ admin แก้ไว้
+
+แก้โครงสร้างตารางด้วย migration ใหม่ (ธรรมดา ต่อท้ายไฟล์ตั้งต้น) เสมอ ไม่แก้ไฟล์ตั้งต้นที่รันไปแล้ว และไม่แก้ในฐานข้อมูลตรง ๆ เพื่อให้ทุก environment ตรงกัน
+
+ตรวจว่าฐานข้อมูลตรงกับ migration หรือไม่ด้วย `php artisan schema:diff` (แค่แสดงผล ไม่แก้อะไร) แต่ละรายการบอกว่า `migrate` จะทำอะไร: `+` เพิ่มให้ ส่วน `-` (มีเกิน) และ `~` (type/nullable/default/collation ต่าง) `migrate` จะไม่แตะ ต้องตัดสินใจเองแล้วเขียน migration ใหม่ command จบด้วย exit code 1 ถ้ายังมี `-` หรือ `~` เหลือ ระหว่างตรวจจะสร้างตารางว่างชั่วคราว `schema_diff_tmp_*` เพื่ออ่าน type ของ column แล้วลบทิ้งทันที (ต้องมีสิทธิ์ CREATE/DROP แบบเดียวกับที่ `migrate` ใช้)
+
+Portal login ต้องมีตาราง `auth_sessions` — `docker compose` บนเครื่อง dev ไม่รัน migrate ให้เอง จึงต้องรัน `docker compose exec -u www-data backend php artisan migrate --force` หนึ่งครั้งหลัง pull
 
 ตารางที่ model ปัจจุบันใช้งาน ได้แก่:
 
@@ -204,7 +225,7 @@ parent-directory/
 | phpMyAdmin | `http://localhost:8080` (เปลี่ยนได้ด้วย `PHPMYADMIN_PORT`, `.env.localdeploy.example` ตั้งไว้ที่ `8081`) |
 | MySQL | ใช้งานภายใน Compose network ที่ `mysql:3306` |
 
-backend container กำหนด `SESSION_DRIVER=file`, `CACHE_STORE=file` และ `QUEUE_CONNECTION=sync` ไว้โดยตั้งใจ จึงไม่ต้องมี queue worker แยกใน Compose
+backend container กำหนด `SESSION_DRIVER=file`, `CACHE_STORE=file` และ `QUEUE_CONNECTION=database` ไว้โดยตั้งใจ และรัน queue worker (`php artisan queue:work`) ใน container เดียวกับ php-fpm/nginx (`docker/api/start.sh`) เพื่อให้ใช้ไฟล์ใน `storage` และ lock ของ file cache ชุดเดียวกัน งานนำเข้าเกรดจึงประมวลผลเบื้องหลัง หน้าเว็บ poll สถานะจนเสร็จ ต้องรัน `php artisan migrate --force` อย่างน้อยครั้งแรกเพื่อสร้างตาราง `jobs`/`failed_jobs` ดูสถานะ worker ได้ที่ `/api/health` (หัวข้อ `queue`) และงานที่ล้มเหลวด้วย `php artisan queue:failed`
 
 `FRONTEND_URL` รองรับหลาย origin คั่นด้วย comma และใช้กำหนด CORS ส่วน `MOCK_LOGIN_FRONTEND_URL`/`MOCK_LOGIN_STUDENT_FRONTEND_URL` เป็นปลายทาง redirect หลัง mock login ค่า `VITE_API_URL` จะถูกฝังตอน build frontend จึงต้อง rebuild เมื่อ URL เปลี่ยน
 
@@ -274,13 +295,23 @@ curl http://localhost:8000/api/me \
 }
 ```
 
+ทุก error ของ `/api/*` ตอบในรูปแบบเดียวกัน และ `message` เป็นภาษาไทยที่แสดงให้ผู้ใช้ได้ทันที:
+
 ```json
 {
   "success": false,
-  "message": "Error message",
-  "errors": null
+  "code": "VALIDATION_FAILED",
+  "message": "กรุณาระบุข้อมูล รหัสนิสิต",
+  "errors": { "student_code": ["กรุณาระบุข้อมูล รหัสนิสิต"] }
 }
 ```
+
+- `422`: `code` เป็น `VALIDATION_FAILED`, `errors` แยกตาม field และ `message` คือข้อความแรกของ field แรก ข้อความ validation มาจาก `lang/th/validation.php` ที่เดียว
+- `401`/`403`/`404`/`429` และ HTTP error อื่น: ใช้ข้อความจาก `abort()` หรือ `lang/th/errors.php` (`errors.http.*`) ไม่ส่งข้อความภาษาอังกฤษของ framework ออกไป
+- `5xx`: `message` เป็น `errors.internal_server` ไม่เปิดเผยรายละเอียด exception และมี `request_id` แนบมาด้วย
+- ทุก request ของ API มี header `X-Request-Id` และ id เดียวกันนี้อยู่ในทุกบรรทัดของ log ของ request นั้น ถ้าผู้ใช้แจ้ง "รหัสอ้างอิง" มา ให้ค้นด้วย `request_id` ใน `storage/logs`
+- endpoint `/api/portal-main-student/*` เป็นข้อยกเว้น ยังใช้รูปแบบ error เดิมของ Laravel เพราะระบบ Portal Main พึ่งรูปแบบนั้นอยู่
+- เมื่อ `APP_DEBUG=true` error ที่ไม่ได้คาดไว้ยังแสดง debug output ของ Laravel ตามปกติ
 
 ## กลุ่ม API
 
@@ -297,17 +328,17 @@ php artisan route:list --path=api --except-vendor
 | Students | `/api/students` | ค้นหา ดู เพิ่ม แก้ไข และ soft delete นิสิต |
 | Student advisor | `GET /api/students/studying`, `GET /api/students/studying/without-advisor`, `PATCH /api/students/advisor` | รายชื่อนิสิตและการมอบหมายอาจารย์ |
 | Academic data | `GET /api/students/{id}/academic-overview`, `GET /api/students/{id}/unattempted-courses` | รวมข้อมูลเกรด แผน และรายวิชาที่ยังไม่เคยลง |
-| JSON data | `GET /api/students/{studentCode}/enrollments`, `/enrollment-statuses`, `/performance-summary` | อ่านผลลัพธ์ JSON รายคน |
-| Grade reset | `DELETE /api/students/{studentCode}/grades` | ล้างเกรดทั้งหมดหรือภาคก่อนหน้า |
+| JSON data | `GET /api/students/{id}/enrollments`, `/enrollment-statuses`, `/performance-summary` | อ่านผลลัพธ์ JSON รายคน |
+| Grade reset | `DELETE /api/students/{id}/grades` | ล้างเกรดทั้งหมดหรือภาคก่อนหน้า |
 | Grade calculation history | `GET /api/grade-calculations`, `POST /api/grade-calculations` | ดูประวัติทุก role และบันทึกผลจาก role student |
 | Student import | `GET /api/students/import/template?curriculum_id={id}`, `POST /api/students/import` | ดาวน์โหลด template ตามหลักสูตรและ import นิสิตแบบ synchronous |
 | Grade import | `GET /api/grades/import/template`, `POST /api/grades/import` | ดาวน์โหลด template และส่งงาน import เกรดเข้า queue |
 | Import history | `GET /api/imports`, `GET /api/imports/{id}/result` | ติดตามและดาวน์โหลดผลการนำเข้า |
 | Notes | `GET/POST /api/notes`, `DELETE /api/notes/{id}` | บันทึกช่วยจำของนิสิต |
 | List of values | `GET /api/list-of-values/{type}` | ตัวเลือกสำหรับฟอร์มจาก DB หรือ CMIS |
-| Curriculum | `GET /api/curriculum-categories`, `GET /api/curriculum-plan-courses` | ส่งต่อข้อมูลแผนการเรียนจาก CMIS |
+| Curriculum | `GET /api/curriculum-categories`, `POST /api/study-plans/sync` | ส่งต่อข้อมูลแผนการเรียนจาก CMIS และ sync รายวิชา/โครงสร้างของแผนหนึ่งแผน (สร้าง JSON ของนิสิตในแผนใหม่เมื่อรายวิชาเปลี่ยน) |
 | Master data | `/api/titles`, `/api/admission-channels`, `/api/high-schools`, `/api/relationships`, `/api/student-statuses`, `/api/note-types` | CRUD และเปลี่ยนสถานะข้อมูลอ้างอิง |
-| Organization | `/api/system-faculties`, `/api/system-departments`, `POST .../sync`, `GET /api/syncs` | ข้อมูลคณะ/ภาควิชาและประวัติ sync |
+| Organization | `GET /api/system-faculties/all`, `GET /api/system-departments/all`, `POST .../sync`, `GET /api/syncs` | ข้อมูลคณะ/ภาควิชาและประวัติ sync |
 | Portal Main | `/api/portal-main-student/*` | ตรวจสอบ ดึง และค้นหาผู้ใช้สำหรับระบบอื่น |
 | Health | `GET /api/health` | ตรวจ DB, migration, queue, storage, frontend และ external APIs |
 
@@ -401,7 +432,8 @@ app/
     └── StudyPlans/          # ดึง/เก็บ snapshot แผนการเรียน
 
 config/                      # JWT, CMIS, CORS, health, mock login ฯลฯ
-database/migrations/         # migration พื้นฐานของ Laravel เท่านั้น
+database/migrations/         # โครงสร้างทุกตาราง
+database/seeders/            # ข้อมูลตั้งต้น (ข้อมูลที่อยู่ใน database/data/*.csv)
 docs/                        # เอกสาร integration เพิ่มเติม
 resources/templates/         # Excel templates
 resources/mocks/             # mock users สำหรับ development
@@ -419,7 +451,7 @@ php artisan test
 ./vendor/bin/pint --test
 ```
 
-`phpunit.xml` เตรียม test environment ด้วย SQLite in-memory, array cache/session และ sync queue ไว้แล้ว แต่ ณ โครงสร้างปัจจุบันยังไม่มี test case ที่ถูก track ใน `tests/` การเปลี่ยน business logic สำคัญควรเพิ่ม Feature/Unit tests ก่อนนำขึ้นใช้งานจริง
+`phpunit.xml` รัน test ด้วย SQLite in-memory, array cache/session และ sync queue test อยู่ใน `tests/Feature` (สิทธิ์การเข้าถึง, import, การสร้างไฟล์ผลการเรียน, OpenAPI, รูปแบบ error ฯลฯ) การเปลี่ยน business logic ควรเพิ่มหรือแก้ test ไปพร้อมกัน และให้ `pint --test` ผ่านก่อน push
 
 ## ER diagram
 

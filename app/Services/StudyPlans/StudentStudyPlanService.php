@@ -22,10 +22,8 @@ class StudentStudyPlanService
 
     public function save(Student $student, array $studyPlan): void
     {
-        $studentCode = trim((string) $student->student_code);
-
         $this->gradeGenerator->initializeEnrollments(
-            $studentCode,
+            (int) $student->id,
             $studyPlan,
             (int) $student->study_plan_id,
         );
@@ -33,17 +31,17 @@ class StudentStudyPlanService
 
     public function saveAndRecalculate(Student $student, array $studyPlan): void
     {
-        $studentCode = trim((string) $student->student_code);
+        $studentId = (int) $student->id;
 
         $recalculated = $this->gradeGenerator->recalculate(
-            $studentCode,
+            $studentId,
             $studyPlan,
             (int) $student->study_plan_id,
         );
 
         if (! $recalculated) {
             $this->gradeGenerator->initializeEnrollments(
-                $studentCode,
+                $studentId,
                 $studyPlan,
                 (int) $student->study_plan_id,
             );
