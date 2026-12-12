@@ -79,7 +79,7 @@ flowchart LR
 | Testing / style | PHPUnit 11, Laravel Pint |
 | External services | CMIS API, Personnel API |
 
-`laravel/sanctum` ยังอยู่ใน dependencies จาก Laravel skeleton แต่ endpoint ปัจจุบันใช้ `AuthenticateJwt` ไม่ได้ใช้ Sanctum ในการยืนยันตัวตน
+การยืนยันตัวตนใช้ `AuthenticateJwt` ที่เขียนเอง (ไม่มี Sanctum และไม่มีตาราง `users`)
 
 ## Requirements
 
@@ -166,7 +166,7 @@ composer run dev
 php artisan migrate --seed
 ```
 
-ฐานข้อมูลเดิมที่สร้างจาก SQL dump: รัน `php artisan migrate --force` ได้เลย migration ของตารางที่มีอยู่แล้วจะข้ามไปโดยไม่แก้อะไร มีเพียง `2026_11_29_000000_fix_student_indexes_and_note_student_key` ที่ลบ index ซ้ำบน `students.teacher_id` และเพิ่ม foreign key จาก `notes.student_id` ไป `students` (ถ้ามีบันทึกที่ชี้ไปหานิสิตที่ไม่มีอยู่ migration จะหยุดและแจ้งจำนวนก่อน)
+ฐานข้อมูลเดิมที่สร้างจาก SQL dump: รัน `php artisan migrate --force` ได้เลย migration ของตารางที่มีอยู่แล้วจะข้ามไปโดยไม่แก้อะไร มีเพียง `2026_11_29_000000_fix_student_indexes_and_note_student_key` ที่ลบ index ซ้ำบน `students.teacher_id` และเพิ่ม foreign key จาก `notes.student_id` ไป `students` (ถ้ามีบันทึกที่ชี้ไปหานิสิตที่ไม่มีอยู่ migration จะหยุดและแจ้งจำนวนก่อน) และ `2026_12_02_000000_drop_unused_auth_tables` ที่ drop ตาราง `users`, `password_reset_tokens` และ `personal_access_tokens` ซึ่งไม่ได้ใช้ (`down()` สร้างกลับเป็นตารางว่าง) ควรตรวจว่าตารางเหล่านี้ไม่มีข้อมูลก่อนรันบน production
 
 ข้อมูลตั้งต้น `php artisan db:seed --force` รันซ้ำได้ทุกเมื่อ:
 
@@ -288,13 +288,23 @@ curl http://localhost:8000/api/me \
 }
 ```
 
+ทุก error ของ `/api/*` ตอบในรูปแบบเดียวกัน และ `message` เป็นภาษาไทยที่แสดงให้ผู้ใช้ได้ทันที:
+
 ```json
 {
   "success": false,
-  "message": "Error message",
-  "errors": null
+  "code": "VALIDATION_FAILED",
+  "message": "กรุณาระบุข้อมูล รหัสนิสิต",
+  "errors": { "student_code": ["กรุณาระบุข้อมูล รหัสนิสิต"] }
 }
 ```
+
+- `422`: `code` เป็น `VALIDATION_FAILED`, `errors` แยกตาม field และ `message` คือข้อความแรกของ field แรก ข้อความ validation มาจาก `lang/th/validation.php` ที่เดียว
+- `401`/`403`/`404`/`429` และ HTTP error อื่น: ใช้ข้อความจาก `abort()` หรือ `lang/th/errors.php` (`errors.http.*`) ไม่ส่งข้อความภาษาอังกฤษของ framework ออกไป
+- `5xx`: `message` เป็น `errors.internal_server` ไม่เปิดเผยรายละเอียด exception และมี `request_id` แนบมาด้วย
+- ทุก request ของ API มี header `X-Request-Id` และ id เดียวกันนี้อยู่ในทุกบรรทัดของ log ของ request นั้น ถ้าผู้ใช้แจ้ง "รหัสอ้างอิง" มา ให้ค้นด้วย `request_id` ใน `storage/logs`
+- endpoint `/api/portal-main-student/*` เป็นข้อยกเว้น ยังใช้รูปแบบ error เดิมของ Laravel เพราะระบบ Portal Main พึ่งรูปแบบนั้นอยู่
+- เมื่อ `APP_DEBUG=true` error ที่ไม่ได้คาดไว้ยังแสดง debug output ของ Laravel ตามปกติ
 
 ## กลุ่ม API
 
@@ -434,7 +444,7 @@ php artisan test
 ./vendor/bin/pint --test
 ```
 
-`phpunit.xml` เตรียม test environment ด้วย SQLite in-memory, array cache/session และ sync queue ไว้แล้ว แต่ ณ โครงสร้างปัจจุบันยังไม่มี test case ที่ถูก track ใน `tests/` การเปลี่ยน business logic สำคัญควรเพิ่ม Feature/Unit tests ก่อนนำขึ้นใช้งานจริง
+`phpunit.xml` รัน test ด้วย SQLite in-memory, array cache/session และ sync queue test อยู่ใน `tests/Feature` (สิทธิ์การเข้าถึง, import, การสร้างไฟล์ผลการเรียน, OpenAPI, รูปแบบ error ฯลฯ) การเปลี่ยน business logic ควรเพิ่มหรือแก้ test ไปพร้อมกัน และให้ `pint --test` ผ่านก่อน push
 
 ## ER diagram
 
