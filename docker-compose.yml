@@ -87,6 +87,11 @@ services:
       HEALTH_FRONTEND_URL: ${HEALTH_FRONTEND_URL:-http://frontend/}
     ports:
       - "3009:3009"
+    # storage/app holds the files the API writes: the students' grade JSON
+    # (data/), study plan and calendar copies, and import files (imports/).
+    # A volume keeps them when the container is rebuilt.
+    volumes:
+      - apistorage:/app/storage/app
     depends_on:
       mysql:
         condition: service_healthy
@@ -111,3 +116,4 @@ services:
 
 volumes:
   dbdata:
+  apistorage:
