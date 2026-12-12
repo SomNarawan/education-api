@@ -6,7 +6,7 @@ use App\Constants\Status;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\HighSchool\HighSchoolWriteRequest;
-use App\Http\Requests\HighSchool\UpdateHighSchoolStatusRequest;
+use App\Http\Requests\UpdateStatusRequest;
 use App\Http\Responses\HighSchoolListResponse;
 use App\Http\Responses\HighSchoolResponse;
 use App\Models\HighSchool;
@@ -125,7 +125,7 @@ class HighSchoolController extends Controller
     /**
      * API: PATCH /api/high-schools/{id}/status
      */
-    public function updateStatus(UpdateHighSchoolStatusRequest $request, int $id): JsonResponse
+    public function updateStatus(UpdateStatusRequest $request, int $id): JsonResponse
     {
         $highSchool = HighSchool::query()->find($id);
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Constants\Status;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\UpdateStatusRequest;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -95,15 +96,9 @@ abstract class MasterDataController extends Controller
         );
     }
 
-    public function updateStatus(Request $request, int $id): JsonResponse
+    public function updateStatus(UpdateStatusRequest $request, int $id): JsonResponse
     {
-        $validated = $request->validate([
-            'status' => [
-                'required',
-                'string',
-                Rule::in(Status::activeStatuses()),
-            ],
-        ]);
+        $validated = $request->validated();
 
         $item = $this->newQuery()->find($id);
 

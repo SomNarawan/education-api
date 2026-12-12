@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Auth\AuthContext;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\AdvisorSummary\ShowAdvisorSummaryRequest;
 use App\Services\Students\AdvisorSummaryService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 class AdvisorSummaryController extends Controller
@@ -21,11 +21,9 @@ class AdvisorSummaryController extends Controller
      * gets the list of advisors and the summary of the chosen one, the first
      * advisor of the list when none is chosen.
      */
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(ShowAdvisorSummaryRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'teacher_id' => ['sometimes', 'nullable', 'string', 'max:50'],
-        ]);
+        $validated = $request->validated();
 
         $auth = AuthContext::fromRequest($request);
         $advisors = null;

@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Constants\Status;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Sync\ListSyncsRequest;
 use App\Http\Responses\SyncResponse;
 use App\Models\Sync;
 use App\Models\SyncType;
@@ -12,7 +12,6 @@ use App\Services\SystemMasterData\SystemMasterDataSyncService;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -21,16 +20,9 @@ class SyncController extends Controller
     /**
      * API: GET /api/syncs
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListSyncsRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'sync_type' => ['nullable', 'integer', 'min:1'],
-            'status' => [
-                'nullable',
-                'string',
-                Rule::in(Status::syncStatuses()),
-            ],
-        ]);
+        $validated = $request->validated();
 
         $latestSyncIds = Sync::query()
             ->selectRaw('sync_type, MAX(id) AS latest_sync_id')

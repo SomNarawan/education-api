@@ -4,10 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\DataImport\ListDataImportsRequest;
 use App\Http\Responses\DataImportResponse;
 use App\Models\DataImport;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -17,11 +17,9 @@ class DataImportController extends Controller
     /**
      * API: GET /api/imports?type={type}
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListDataImportsRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'type' => ['required', 'string', 'max:50', 'exists:import_types,type'],
-        ]);
+        $validated = $request->validated();
 
         $imports = DataImport::query()
             ->with('importType')

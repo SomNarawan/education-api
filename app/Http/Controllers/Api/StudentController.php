@@ -8,6 +8,7 @@ use App\Auth\StudentAccess;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\ListStudentsRequest;
+use App\Http\Requests\Student\ListStudentsWithoutAdvisorRequest;
 use App\Http\Requests\Student\ListStudyingStudentsRequest;
 use App\Http\Requests\Student\StudentWriteRequest;
 use App\Http\Requests\Student\UpdateStudentAdvisorRequest;
@@ -15,11 +16,9 @@ use App\Http\Responses\StudentDetailResponse;
 use App\Http\Responses\StudentListResponse;
 use App\Http\Responses\StudentWithoutAdvisorResponse;
 use App\Models\Student;
-use App\Rules\ValidStudyPlan;
 use App\Services\Students\StudentQueryService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -74,16 +73,9 @@ class StudentController extends Controller
     /**
      * API: GET /api/students/studying/without-advisor?study_plan_id={id}&student_status_id={id}
      */
-    public function studyingWithoutAdvisor(Request $request): JsonResponse
+    public function studyingWithoutAdvisor(ListStudentsWithoutAdvisorRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'study_plan_id' => [
-                'required',
-                'integer',
-                app(ValidStudyPlan::class),
-            ],
-            'student_status_id' => ['required', 'integer', 'exists:student_statuses,id'],
-        ]);
+        $validated = $request->validated();
 
         $students = Student::query()
             ->with('title')
