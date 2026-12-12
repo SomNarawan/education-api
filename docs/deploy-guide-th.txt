@@ -118,7 +118,7 @@
         git pull                       (ทั้ง 2 repo)
         $DC up -d --build
         $DC exec -u www-data backend php artisan migrate --force
-        $DC exec -u www-data backend php artisan db:seed --force    (ไม่บังคับ)
+        $DC exec -u www-data backend php artisan db:seed --force    (รันทุกครั้ง: เติมข้อมูลตั้งต้นที่เพิ่มใหม่ เช่นประเภท sync)
         เช็ก /api/health
 
     ไฟล์และฐานข้อมูลอยู่ใน volume จึงไม่หายตอน build ใหม่

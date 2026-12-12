@@ -55,6 +55,34 @@ class StudentStudyPlanStore
         });
     }
 
+    /**
+     * Fetches the plan's courses and curriculum structure from CMIS and
+     * rewrites each stored file only when its content changed.
+     *
+     * @return array{courses: array, courses_changed: bool, categories_changed: bool}
+     */
+    public function syncFromCmis(int $studyPlanId): array
+    {
+        return $this->withLock($studyPlanId, function (string $directory) use ($studyPlanId): array {
+            $courses = $this->fetchCourses($studyPlanId);
+
+            try {
+                $categories = $this->cmisApi->getCurriculumCategories($studyPlanId);
+            } catch (RuntimeException $exception) {
+                throw new RuntimeException("ดึงโครงสร้างหลักสูตรของแผน {$studyPlanId} จาก CMIS ไม่สำเร็จ", previous: $exception);
+            }
+
+            $coursesChanged = $this->writeIfChanged("{$directory}/courses.json", $courses);
+            $categoriesChanged = $this->writeIfChanged("{$directory}/categories.json", $categories);
+
+            return [
+                'courses' => $courses,
+                'courses_changed' => $coursesChanged,
+                'categories_changed' => $categoriesChanged,
+            ];
+        });
+    }
+
     public function getLegacyCourses(string $studentCode): ?array
     {
         $studentCode = trim($studentCode);
@@ -78,6 +106,19 @@ class StudentStudyPlanStore
 
             return $payload;
         });
+    }
+
+    private function writeIfChanged(string $path, array $payload): bool
+    {
+        // Compared as JSON: a stored 140.0 reads back as 140, which is the
+        // same value but would fail a strict array comparison.
+        if (json_encode($this->jsonFiles->read($path)) === json_encode($payload)) {
+            return false;
+        }
+
+        $this->jsonFiles->write($path, $payload);
+
+        return true;
     }
 
     private function fetchCourses(int $studyPlanId): array

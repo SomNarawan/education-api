@@ -335,7 +335,7 @@ php artisan route:list --path=api --except-vendor
 | Import history | `GET /api/imports`, `GET /api/imports/{id}/result` | ติดตามและดาวน์โหลดผลการนำเข้า |
 | Notes | `GET/POST /api/notes`, `DELETE /api/notes/{id}` | บันทึกช่วยจำของนิสิต |
 | List of values | `GET /api/list-of-values/{type}` | ตัวเลือกสำหรับฟอร์มจาก DB หรือ CMIS |
-| Curriculum | `GET /api/curriculum-categories` | ส่งต่อข้อมูลแผนการเรียนจาก CMIS |
+| Curriculum | `GET /api/curriculum-categories`, `POST /api/study-plans/sync` | ส่งต่อข้อมูลแผนการเรียนจาก CMIS และ sync รายวิชา/โครงสร้างของแผนหนึ่งแผน (สร้าง JSON ของนิสิตในแผนใหม่เมื่อรายวิชาเปลี่ยน) |
 | Master data | `/api/titles`, `/api/admission-channels`, `/api/high-schools`, `/api/relationships`, `/api/student-statuses`, `/api/note-types` | CRUD และเปลี่ยนสถานะข้อมูลอ้างอิง |
 | Organization | `GET /api/system-faculties/all`, `GET /api/system-departments/all`, `POST .../sync`, `GET /api/syncs` | ข้อมูลคณะ/ภาควิชาและประวัติ sync |
 | Portal Main | `/api/portal-main-student/*` | ตรวจสอบ ดึง และค้นหาผู้ใช้สำหรับระบบอื่น |

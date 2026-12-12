@@ -115,6 +115,9 @@ return [
         'master_data_failed' => 'ไม่สามารถซิงก์ข้อมูลพื้นฐานได้',
         'academic_calendar_failed' => 'ไม่สามารถซิงก์ปฏิทินการศึกษาได้',
         'student_academic_period_failed' => 'ไม่สามารถซิงก์ชั้นปีและภาคการศึกษาของนิสิตได้',
+        'study_plan_failed' => 'ไม่สามารถซิงก์แผนการเรียนได้',
+        'study_plan_running' => 'แผนการเรียนนี้กำลัง Sync อยู่ กรุณารอให้เสร็จก่อน',
+        'study_plan_not_in_curriculum' => 'ไม่พบแผนการเรียนที่เลือกในหลักสูตรนี้',
     ],
 
     'mock_login' => [

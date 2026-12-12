@@ -161,4 +161,5 @@ Route::middleware('role:admin')->group(function (): void {
     Route::post('/system-departments/sync', [SyncController::class, 'systemDepartments']);
     Route::get('/system-faculties/all', [SystemFacultyController::class, 'all']);
     Route::post('/system-faculties/sync', [SyncController::class, 'systemFaculties']);
+    Route::post('/study-plans/sync', [SyncController::class, 'studyPlan']);
 });

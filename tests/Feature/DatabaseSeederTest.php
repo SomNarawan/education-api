@@ -17,7 +17,7 @@ class DatabaseSeederTest extends TestCase
 
         $this->assertSame(
             [
-                'provinces' => 77, 'districts' => 928, 'subdistricts' => 7364, 'sync_types' => 3,
+                'provinces' => 77, 'districts' => 928, 'subdistricts' => 7364, 'sync_types' => 4,
                 'import_types' => 2, 'titles' => 7, 'admission_channels' => 4, 'note_types' => 12,
                 'relationships' => 5, 'student_statuses' => 3,
             ],

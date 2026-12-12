@@ -67,4 +67,5 @@ use OpenApi\Spec as OA;
 
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/academic-calendars', operationId: 'listAcademicCalendars', summary: 'Get academic-calendar terms', tags: ['Academic Calendars'], parameters: [new OA\Parameter\Query(name: 'academicYear', schema: new OA\Schema(type: OA\Type::Integer, minimum: 2000, maximum: 2100))], errors: [401, 403, 422])]
 #[ApiOperation(method: OA\HttpMethod::Post, path: '/api/academic-calendars/sync', operationId: 'syncAcademicCalendars', summary: 'Synchronize academic calendars for selected years', tags: ['Academic Calendars'], requestSchema: 'AcademicCalendarSyncRequest', errors: [401, 403, 422, 503])]
+#[ApiOperation(method: OA\HttpMethod::Post, path: '/api/study-plans/sync', operationId: 'syncStudyPlan', summary: 'Synchronize one study plan from CMIS and regenerate its students\' JSON files', tags: ['Synchronization'], requestSchema: 'StudyPlanSyncRequest', errors: [401, 403, 409, 422, 500])]
 final class OperationsPaths {}
