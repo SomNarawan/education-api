@@ -9,14 +9,12 @@
         "php": "^8.2",
         "darkaonline/l5-swagger": "^11.3",
         "laravel/framework": "^12.0",
-        "laravel/sanctum": "^4.0",
         "laravel/tinker": "^2.10.1",
         "shuchkin/simplexlsx": "^1.1",
         "shuchkin/simplexlsxgen": "^1.5"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
-        "kitloong/laravel-migrations-generator": "^7.4",
         "laravel/pail": "^1.2.2",
         "laravel/pint": "^1.24",
         "laravel/sail": "^1.41",
