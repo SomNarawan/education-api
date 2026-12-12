@@ -14,6 +14,7 @@ use App\Services\Students\Import\StudentImportRowMapper;
 use App\Services\Students\Import\StudentImportTemplate;
 use App\Services\StudyPlans\StudentStudyPlanService;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -96,13 +97,17 @@ class StudentImportService
             ];
             $successRows = [];
             $failedRows = [];
+            $mappedRows = array_map(
+                fn (array $sourceRow): array => $this->rowMapper->attributes($sourceRow, $lookups, $context),
+                $dataRows,
+            );
+            $existingStudents = $this->existingStudents($mappedRows);
 
             foreach ($dataRows as $index => $sourceRow) {
                 $rowNumber = $index + 1;
-                [$attributes, $referenceErrors] = $this->rowMapper->attributes($sourceRow, $lookups, $context);
-                $student = Student::query()
-                    ->where('student_code', $attributes['student_code'])
-                    ->first();
+                [$attributes, $referenceErrors] = $mappedRows[$index];
+                $studentCode = $attributes['student_code'];
+                $student = is_string($studentCode) ? $existingStudents->get($studentCode) : null;
                 $validator = $this->rowMapper->validator($attributes, $student);
                 $errors = [...$referenceErrors, ...$validator->errors()->all()];
 
@@ -114,10 +119,12 @@ class StudentImportService
 
                 try {
                     if ($student === null) {
-                        $this->saveStudent->createFromImport(
+                        $created = $this->saveStudent->createFromImport(
                             $validator->validated(),
                             $studyPlan,
                         );
+                        // A later row with the same code updates this student.
+                        $existingStudents->put($created->student_code, $created);
                     } else {
                         $this->saveStudent->updateFromImport(
                             $student,
@@ -169,6 +176,27 @@ class StudentImportService
 
             throw $exception;
         }
+    }
+
+    /**
+     * The students already in the database for the file's codes, keyed by
+     * code: one query per chunk instead of one per row.
+     *
+     * @param  array<int, array{0: array<string, mixed>, 1: array}>  $mappedRows
+     * @return Collection<string, Student>
+     */
+    private function existingStudents(array $mappedRows): Collection
+    {
+        $codes = collect($mappedRows)
+            ->map(fn (array $mapped) => $mapped[0]['student_code'] ?? null)
+            ->filter(fn ($code) => is_string($code) && $code !== '')
+            ->unique()
+            ->values();
+
+        return $codes
+            ->chunk(1000)
+            ->flatMap(fn (Collection $chunk) => Student::query()->whereIn('student_code', $chunk->all())->get())
+            ->keyBy('student_code');
     }
 
     private function resultStatus(int $successCount, int $failedCount): string
