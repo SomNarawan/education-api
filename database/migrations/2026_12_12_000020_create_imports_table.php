@@ -11,6 +11,7 @@ return new class extends TableMigration
     {
         $table->integer('id', true);
         $table->integer('import_type_id');
+        $table->integer('system_department_id')->nullable();
         $table->integer('curriculum_id');
         $table->string('curriculum_code', 255);
         $table->integer('curriculum_plan_id')->nullable();
@@ -28,6 +29,8 @@ return new class extends TableMigration
         $table->index(['import_type_id', 'started_at'], 'idx_imports_import_type_started_at');
         $table->index('status', 'idx_imports_status');
         $table->index('imported_by', 'idx_imports_imported_by');
+        $table->index('system_department_id', 'idx_imports_system_department_id');
         $table->foreign('import_type_id', 'fk_imports_import_type_import_types')->references('id')->on('import_types');
+        $table->foreign('system_department_id', 'fk_imports_system_department_system_departments')->references('id')->on('system_departments');
     }
 };

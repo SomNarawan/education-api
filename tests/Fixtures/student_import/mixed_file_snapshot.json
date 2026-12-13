@@ -1,6 +1,7 @@
 {
     "import": {
         "import_type_id": 1,
+        "system_department_id": 10,
         "curriculum_id": 123,
         "curriculum_code": "CUR-123",
         "curriculum_plan_id": 99,

@@ -109,6 +109,14 @@ class ImportInsertTest extends TestCase
 
         $import = DataImport::query()->findOrFail($id);
         $this->assertSame(1, $import->import_type_id);
+        $this->assertSame(10, $import->system_department_id);
+
+        // The history shows the department of each student import.
+        $this->withToken($this->token())
+            ->getJson('/api/imports?type=student')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $id)
+            ->assertJsonPath('data.0.system_department_id', 10);
         $this->assertSame(1, $import->success_count);
         $this->assertSame(0, $import->failed_count);
         $this->assertSame('admin', $import->imported_by);
@@ -160,6 +168,28 @@ class ImportInsertTest extends TestCase
         foreach ($failed as $row) {
             $this->assertNotSame('', trim((string) end($row)), "row {$row[0]} has no reason");
         }
+    }
+
+    public function test_a_phone_that_lost_its_leading_zero_gets_it_back(): void
+    {
+        $this->importStudents([$this->studentRow(['6700000001', 7 => '812345678', 17 => '899999999'])])
+            ->assertOk()
+            ->assertHeader('X-Import-Success', '1');
+
+        $this->assertDatabaseHas('students', [
+            'student_code' => '6700000001',
+            'phone' => '0812345678',
+            'guardian_phone' => '0899999999',
+        ]);
+    }
+
+    public function test_a_phone_of_the_wrong_length_is_still_rejected(): void
+    {
+        $this->importStudents([$this->studentRow(['6700000001', 7 => '12345'])])
+            ->assertOk()
+            ->assertHeader('X-Import-Failed', '1');
+
+        $this->assertDatabaseCount('students', 0);
     }
 
     public function test_teacher_cannot_import_students(): void

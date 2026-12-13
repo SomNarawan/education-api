@@ -44,7 +44,7 @@ class StudentImportRowMapper
             'last_name_th' => $row[4],
             'first_name_en' => $this->optional($row[5]),
             'last_name_en' => $this->optional($row[6]),
-            'phone' => $this->optional($row[7]),
+            'phone' => $this->phone($row[7]),
             'email' => $this->optional($row[8]),
             'system_department_id' => $context['system_department_id'],
             'curriculum_id' => $context['curriculum_id'],
@@ -60,7 +60,7 @@ class StudentImportRowMapper
             'guardian_first_name_th' => $this->optional($row[14]),
             'guardian_last_name_th' => $this->optional($row[15]),
             'guardian_relationship_id' => $relationshipId,
-            'guardian_phone' => $this->optional($row[17]),
+            'guardian_phone' => $this->phone($row[17]),
             'student_status_id' => $studentStatusId,
             'is_international' => $context['is_international'],
         ], $errors];
@@ -170,6 +170,19 @@ class StudentImportRowMapper
     private function optional(string $value): ?string
     {
         return $value === '' ? null : $value;
+    }
+
+    /**
+     * Excel drops the leading zero when a phone number is typed into a number
+     * cell (0812345678 becomes 812345678), so nine digits get it back.
+     */
+    private function phone(string $value): ?string
+    {
+        if ($value === '') {
+            return null;
+        }
+
+        return preg_match('/^[1-9]\d{8}$/', $value) === 1 ? "0{$value}" : $value;
     }
 
     /**
