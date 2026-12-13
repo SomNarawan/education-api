@@ -11,6 +11,7 @@ class GradeImportStudentRowsProcessor
     public function __construct(
         private readonly StudentGradePlanResolver $planResolver,
         private readonly StudentGradeJsonGenerator $generator,
+        private readonly GradeImportPeriodCheck $periodCheck,
     ) {}
 
     public function process(
@@ -33,6 +34,8 @@ class GradeImportStudentRowsProcessor
                 'failed_rows' => $this->failedRows($pendingRows, $exception),
             ];
         }
+
+        [$pendingRows, $failedRows] = $this->withoutUnstudiedTerms($student, $pendingRows);
 
         while ($pendingRows !== []) {
             try {
@@ -82,6 +85,33 @@ class GradeImportStudentRowsProcessor
             'successful_rows' => $successfulRows,
             'failed_rows' => $failedRows,
         ];
+    }
+
+    /**
+     * Splits off rows of a term the student cannot have studied, with the
+     * reason, so they are reported instead of shifting the study years.
+     *
+     * @return array{0: array, 1: array} rows to import, failed result rows
+     */
+    private function withoutUnstudiedTerms(Student $student, array $rows): array
+    {
+        $importable = [];
+        $failed = [];
+
+        foreach ($rows as $row) {
+            $reason = $this->periodCheck->reason($student, $row);
+
+            if ($reason === null) {
+                $importable[] = $row;
+
+                continue;
+            }
+
+            $exception = new GradeImportRowException((int) $row['_source_row'], $reason);
+            $failed[] = [...$row['_source_values'], $exception->getMessage()];
+        }
+
+        return [$importable, $failed];
     }
 
     private function rowIndex(array $rows, int $sourceRow): ?int

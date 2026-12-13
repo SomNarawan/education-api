@@ -110,14 +110,17 @@ final class StudentImportLayout
     /**
      * The two styled header rows; the result's Fail sheet adds a reason column.
      */
-    public static function headerRows(string $backgroundColor, bool $includeFailureReason = false): array
+    /**
+     * @param  ?string  $resultHeader  the header of an extra column after the template's, under "ผลการนำเข้า"
+     */
+    public static function headerRows(string $backgroundColor, ?string $resultHeader = null): array
     {
         $groupHeaders = self::GROUP_HEADERS;
         $headers = self::templateHeaders();
 
-        if ($includeFailureReason) {
+        if ($resultHeader !== null) {
             $groupHeaders[] = 'ผลการนำเข้า';
-            $headers[] = 'สาเหตุที่ไม่สำเร็จ';
+            $headers[] = $resultHeader;
         }
 
         return [

@@ -8,7 +8,9 @@ use Shuchkin\SimpleXLSXGen;
 
 /**
  * Writes the result workbook returned after an import: a Success sheet with
- * the rows saved and a Fail sheet with the rest and why they failed.
+ * the rows saved and what was done with each (a new student, an update, or
+ * an update that moved the student), and a Fail sheet with the rest and why
+ * they failed.
  */
 class StudentImportResultWriter
 {
@@ -23,13 +25,14 @@ class StudentImportResultWriter
             ->setDefaultFontSize(11);
 
         $workbook
-            ->addSheet([...StudentImportLayout::headerRows('#B6D7A8'), ...$this->excelRows($successRows)], 'Success')
+            ->addSheet([...StudentImportLayout::headerRows('#B6D7A8', 'สิ่งที่ทำ'), ...$this->excelRows($successRows)], 'Success')
             ->setColWidth('A:S', 18)
+            ->setColWidth('T', 60)
             ->freezePanes('A3');
         StudentImportLayout::mergeGroupHeaders($workbook);
 
         $workbook
-            ->addSheet([...StudentImportLayout::headerRows('#F4CCCC', true), ...$this->excelRows($failedRows)], 'Fail')
+            ->addSheet([...StudentImportLayout::headerRows('#F4CCCC', 'สาเหตุที่ไม่สำเร็จ'), ...$this->excelRows($failedRows)], 'Fail')
             ->setColWidth('A:S', 18)
             ->setColWidth('T', 60)
             ->freezePanes('A3');

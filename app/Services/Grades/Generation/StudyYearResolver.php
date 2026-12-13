@@ -6,39 +6,26 @@ use App\Models\Student;
 
 /**
  * Works out a student's entry year (A.D.) so each attempt can be given its
- * study year. Tries, in order: the study plan's years, the student's
- * entry_year, the first two digits of the student code, the earliest attempt.
+ * study year. Tries, in order: the student's entry_year, the first two
+ * digits of the student code, the study plan's years, the earliest attempt.
+ *
+ * The student's own entry year comes first: a CMIS study plan's years are
+ * those of the curriculum's first intake, so a student who entered later
+ * would otherwise be counted from the curriculum's first year (a 2569
+ * entrant's 2569 grades in "year 5" of a 2565 curriculum).
  */
 class StudyYearResolver
 {
     public function entryYear(int $studentId, array $attempts, array $planRows): int
     {
-        $planEntryYear = $this->planEntryYear($planRows);
-
-        if ($planEntryYear !== null) {
-            return $planEntryYear;
-        }
-
         $standing = $this->studentStanding($studentId);
-        $studentCode = (string) ($standing['student_code'] ?? '');
-        $entryYear = is_numeric($standing['entry_year'] ?? null)
-            ? (int) $standing['entry_year']
-            : 0;
-        $normalizedEntryYear = $this->normalizeAcademicYear($entryYear);
 
-        if ($normalizedEntryYear !== null) {
-            return $normalizedEntryYear;
-        }
-
-        $studentEntryYear = preg_match('/^(\d{2})/', $studentCode, $matches) === 1
-            ? $this->normalizeAcademicYear((int) $matches[1])
-            : null;
-
-        if ($studentEntryYear !== null) {
-            return $studentEntryYear;
-        }
-
-        return min(array_column($attempts, 'academic_year'));
+        return $this->studentEntryYear(
+            $standing['entry_year'] ?? null,
+            (string) ($standing['student_code'] ?? ''),
+        )
+            ?? $this->planEntryYear($planRows)
+            ?? min(array_column($attempts, 'academic_year'));
     }
 
     /**
@@ -55,6 +42,23 @@ class StudyYearResolver
             ],
             $attempts,
         );
+    }
+
+    /**
+     * The student's own entry year (C.E.): entry_year, else the first two
+     * digits of the student code. Null when neither gives a year.
+     */
+    public function studentEntryYear(mixed $entryYear, string $studentCode): ?int
+    {
+        $year = $this->normalizeAcademicYear(is_numeric($entryYear) ? (int) $entryYear : 0);
+
+        if ($year !== null) {
+            return $year;
+        }
+
+        return preg_match('/^(\d{2})/', $studentCode, $matches) === 1
+            ? $this->normalizeAcademicYear((int) $matches[1])
+            : null;
     }
 
     private function studentStanding(int $studentId): ?array

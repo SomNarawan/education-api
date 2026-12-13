@@ -19,6 +19,7 @@ use App\Services\StudyPlans\StudentStudyPlanService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -51,7 +52,10 @@ class StudentImportService
     }
 
     /**
-     * @return array{import: DataImport, absolute_path: string, download_name: string}
+     * moved_count counts existing students whose department, curriculum or
+     * study plan the import changed.
+     *
+     * @return array{import: DataImport, moved_count: int, absolute_path: string, download_name: string}
      */
     public function import(
         UploadedFile $file,
@@ -93,8 +97,25 @@ class StudentImportService
             'started_at' => now(),
         ]);
 
+        // A large file takes minutes. Let it finish even if the browser gives
+        // up waiting, and if PHP still stops it (a time or memory limit),
+        // record what was saved instead of leaving the import "processing".
+        $limit = (int) config('student_import.max_seconds', 0);
+        if (function_exists('set_time_limit')) {
+            @set_time_limit($limit);
+        }
+        ignore_user_abort(true);
+        $totalRows = 0;
+        $successRows = [];
+        $failedRows = [];
+        register_shutdown_function(function () use ($import, &$totalRows, &$successRows, &$failedRows): void {
+            $this->recordStop($import, $totalRows, $successRows, $failedRows);
+        });
+
         try {
             $dataRows = $this->reader->dataRows($file);
+            $totalRows = count($dataRows);
+            $departmentNames = DB::table('system_departments')->pluck('th_name', 'id');
             $lookups = $this->references->load($curriculumId);
             $studyPlan = $this->studyPlans->fetch($studyPlanId);
             $context = [
@@ -105,8 +126,6 @@ class StudentImportService
                 'study_plan_name_th' => $studyPlanNameTh,
                 'is_international' => $isInternational,
             ];
-            $successRows = [];
-            $failedRows = [];
             $mappedRows = array_map(
                 fn (array $sourceRow): array => $this->rowMapper->attributes($sourceRow, $lookups, $context),
                 $dataRows,
@@ -120,6 +139,7 @@ class StudentImportService
             $existingStudents = $this->existingStudents($mappedRows);
             // The sheet row where each student code first appears in the file.
             $firstRowByCode = [];
+            $movedCount = 0;
 
             foreach ($dataRows as $index => $sourceRow) {
                 $rowNumber = $index + 1;
@@ -160,15 +180,27 @@ class StudentImportService
                             $studyPlan,
                         );
                         $existingStudents->put($created->student_code, $created);
+                        $done = __('success.import.student_row_created');
                     } else {
+                        $from = $this->placement($student->system_department_id, $student->curriculum_code, $student->study_plan_name_th, $departmentNames);
+                        $moved = (int) $student->system_department_id !== $systemDepartmentId
+                            || (int) $student->curriculum_id !== $curriculumId
+                            || (int) $student->study_plan_id !== $studyPlanId;
                         $this->saveStudent->updateFromImport(
                             $student,
                             $validator->validated(),
                             $importedBy,
                             $studyPlan,
                         );
+                        $done = $moved
+                            ? __('success.import.student_row_moved', [
+                                'from' => $from,
+                                'to' => $this->placement($systemDepartmentId, $curriculumCode, $studyPlanNameTh, $departmentNames),
+                            ])
+                            : __('success.import.student_row_updated');
+                        $movedCount += $moved ? 1 : 0;
                     }
-                    $successRows[] = $sourceRow;
+                    $successRows[] = [...$sourceRow, $done];
                 } catch (ValidationException $exception) {
                     $failedRows[] = [
                         ...$sourceRow,
@@ -199,6 +231,7 @@ class StudentImportService
 
             return [
                 'import' => $import->refresh(),
+                'moved_count' => $movedCount,
                 'absolute_path' => Storage::disk('local')->path($resultPath),
                 'download_name' => "student_import_result_{$import->id}.xlsx",
             ];
@@ -260,6 +293,87 @@ class StudentImportService
         }
 
         return Status::COMPLETED_WITH_ERRORS;
+    }
+
+    /**
+     * Runs when PHP stops. An import that ended normally or with an exception
+     * is no longer "processing"; one still processing was cut off (a time or
+     * memory limit). Record how far it got and why it stopped, so the history
+     * shows what really happened.
+     *
+     * @param  array<int, array>  $successRows  rows saved so far
+     * @param  array<int, array>  $failedRows  rows reported as failed so far
+     */
+    private function recordStop(DataImport $import, int $totalRows, array $successRows, array $failedRows): void
+    {
+        try {
+            // PHP may have stopped half-way through saving a row. Undo that
+            // row, or the status written below would sit in its transaction
+            // and be lost with it.
+            while (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
+
+            $import->refresh();
+
+            if ($import->status !== Status::PROCESSING) {
+                return;
+            }
+
+            // Laravel's own shutdown handler runs first and may raise a later
+            // error while it renders, so look for the cause in the message.
+            $message = (string) (error_get_last()['message'] ?? '');
+            $reason = match (true) {
+                str_contains($message, 'Maximum execution time') => __('errors.import.student_stopped_time_limit'),
+                str_contains($message, 'Allowed memory size') => __('errors.import.student_stopped_memory_limit'),
+                default => __('errors.import.student_stopped_unknown'),
+            };
+
+            $successCount = count($successRows);
+            $failedCount = count($failedRows);
+
+            // The rows finished so far, so the result file shows which were saved.
+            try {
+                $resultPath = $this->resultWriter->write($import->id, $successRows, $failedRows);
+            } catch (Throwable $exception) {
+                report($exception);
+                $resultPath = null;
+            }
+
+            $import->update([
+                'status' => Status::FAILED,
+                'file_result_path' => $resultPath,
+                'total_count' => $totalRows,
+                'success_count' => $successCount,
+                'failed_count' => $failedCount,
+                'error_message' => mb_substr(__('errors.import.student_stopped', [
+                    'reason' => $reason,
+                    'done' => $successCount + $failedCount,
+                    'total' => $totalRows,
+                    'success' => $successCount,
+                    'failed' => $failedCount,
+                ]), 0, 10000),
+                'completed_at' => now(),
+            ]);
+        } catch (Throwable $exception) {
+            // The database may be the reason PHP stopped; log it and stop.
+            report($exception);
+        }
+    }
+
+    /**
+     * Where a student sits, for the result file: department, curriculum and
+     * study plan.
+     *
+     * @param  Collection<int, string>  $departmentNames
+     */
+    private function placement(mixed $departmentId, mixed $curriculumCode, mixed $studyPlanName, Collection $departmentNames): string
+    {
+        return __('success.import.student_placement', [
+            'department' => $departmentNames->get((int) $departmentId, '-'),
+            'curriculum' => (string) ($curriculumCode ?: '-'),
+            'study_plan' => (string) ($studyPlanName ?: '-'),
+        ]);
     }
 
     private function failureReason(int $rowNumber, array $errors): string

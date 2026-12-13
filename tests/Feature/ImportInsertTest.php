@@ -162,6 +162,40 @@ class ImportInsertTest extends TestCase
         $this->assertDatabaseHas('students', ['id' => 50, 'first_name_th' => 'ชื่อใหม่']);
     }
 
+    public function test_the_result_says_what_was_done_with_each_saved_row(): void
+    {
+        $this->insertStudent(['student_code' => '6700000001', 'system_department_id' => 10]);
+
+        $response = $this->importStudents([
+            $this->studentRow(['6700000001']),
+            $this->studentRow(['6700000002']),
+        ])->assertOk()->assertHeader('X-Import-Moved', '0');
+
+        $this->assertSame(
+            ['อัปเดตข้อมูลนิสิตเดิม', 'เพิ่มนิสิตใหม่'],
+            array_map(fn (array $row) => end($row), $this->successRows($response)),
+        );
+    }
+
+    public function test_moving_an_existing_student_is_allowed_and_reported(): void
+    {
+        $this->insertStudent([
+            'id' => 50, 'student_code' => '6700000001', 'system_department_id' => 11,
+            'curriculum_id' => 9, 'curriculum_code' => 'CUR-9', 'study_plan_id' => 7, 'study_plan_name_th' => 'แผนเดิม',
+        ]);
+
+        $response = $this->importStudents([$this->studentRow(['6700000001'])])
+            ->assertOk()
+            ->assertHeader('X-Import-Success', '1')
+            ->assertHeader('X-Import-Moved', '1');
+
+        $this->assertDatabaseHas('students', ['id' => 50, 'system_department_id' => 10, 'curriculum_id' => 4, 'study_plan_id' => 3]);
+        $this->assertSame(
+            'อัปเดตข้อมูลนิสิตเดิม และย้ายจาก ภาควิชาภาควิชา 11 / CUR-9 / แผนเดิม ไปที่ ภาควิชาภาควิชา 10 / CUR-4 / แผนปกติ',
+            end($this->successRows($response)[0]),
+        );
+    }
+
     public function test_invalid_rows_are_not_inserted_and_the_valid_rows_still_are(): void
     {
         $response = $this->importStudents([
@@ -425,6 +459,45 @@ class ImportInsertTest extends TestCase
         $this->assertSame(["data/grade_attempts/{$id}.json"], $disk->files('data/grade_attempts'));
     }
 
+    public function test_grade_study_years_count_from_the_students_entry_year(): void
+    {
+        // Entered 2569; the curriculum's plan years start at 2565.
+        $id = $this->insertStudent(['student_code' => '6920500001', 'entry_year' => 2026, 'curriculum_id' => 4, 'study_plan_id' => 3, 'study_year' => 1, 'study_semester' => 2, 'system_department_id' => 10]);
+
+        $this->importGrades([
+            ['6920500001', '01417167', 'C', '1', 'A', '2569', 'ภาคต้น'],
+        ])->assertStatus(202);
+
+        $attempts = json_decode(Storage::disk('local')->get("data/grade_attempts/{$id}.json"), true)['grade_attempts'];
+        // Counted from the plan's 2565 it was year 5.
+        $this->assertSame([1], array_column($attempts, 'study_year'));
+    }
+
+    public function test_a_grade_row_of_a_term_the_student_cannot_have_studied_fails(): void
+    {
+        $id = $this->insertStudent(['student_code' => '6920500001', 'entry_year' => 2026, 'curriculum_id' => 4, 'study_plan_id' => 3, 'study_year' => 1, 'study_semester' => 2, 'system_department_id' => 10]);
+
+        // Today is 2569 ภาคปลาย in the calendar of setUp().
+        $this->importGrades([
+            ['6920500001', '01417167', 'C', '1', 'A', '2569', 'ภาคต้น'],
+            ['6920500001', '01420111', 'C', '1', 'B+', '2569', 'ภาคปลาย'],
+            ['6920500001', '02204171', 'C', '1', 'B', '2565', 'ภาคต้น'],
+            ['6920500001', '02204171', 'C', '1', 'B', '2569', 'ภาคฤดูร้อน'],
+        ])->assertStatus(202);
+
+        $import = DataImport::query()->latest('id')->firstOrFail();
+        $this->assertSame(Status::COMPLETED_WITH_ERRORS, $import->status);
+        $this->assertSame(2, $import->success_count);
+        $this->assertSame(2, $import->failed_count);
+        $this->assertCount(2, json_decode(Storage::disk('local')->get("data/grade_attempts/{$id}.json"), true)['grade_attempts']);
+
+        $result = SimpleXLSX::parseData(Storage::disk('local')->get($import->file_result_path));
+        $this->assertSame([
+            'แถว 4: ปีการศึกษา 2565 ก่อนปีที่นิสิตเข้าศึกษา (2569)',
+            'แถว 5: ภาคฤดูร้อน 2569 ยังไม่ถึง (ภาคการศึกษาปัจจุบันคือ ภาคปลาย 2569)',
+        ], array_map(fn (array $row): string => (string) end($row), array_slice($result->rows(1), 1)));
+    }
+
     public function test_changing_the_student_code_keeps_the_imported_grades(): void
     {
         $id = $this->insertStudent(['student_code' => '6520500001', 'curriculum_id' => 4, 'study_plan_id' => 3, 'study_year' => 2, 'study_semester' => 1, 'system_department_id' => 10]);
@@ -512,6 +585,13 @@ class ImportInsertTest extends TestCase
     }
 
     /** Rows of the result workbook's Fail sheet, below its two header rows. */
+    private function successRows(TestResponse $response): array
+    {
+        $result = SimpleXLSX::parseData(file_get_contents($response->baseResponse->getFile()->getPathname()));
+
+        return array_slice($result->rows(0), 2);
+    }
+
     private function failedRows(TestResponse $response): array
     {
         $result = SimpleXLSX::parseData(file_get_contents($response->baseResponse->getFile()->getPathname()));

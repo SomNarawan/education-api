@@ -20,6 +20,10 @@ return [
     'import' => [
         'history_loaded' => 'โหลดประวัติการนำเข้าข้อมูลสำเร็จ',
         'grade_queued' => 'เพิ่มงานนำเข้าผลการเรียนลงในคิวแล้ว',
+        'student_row_created' => 'เพิ่มนิสิตใหม่',
+        'student_row_updated' => 'อัปเดตข้อมูลนิสิตเดิม',
+        'student_row_moved' => 'อัปเดตข้อมูลนิสิตเดิม และย้ายจาก :from ไปที่ :to',
+        'student_placement' => 'ภาควิชา:department / :curriculum / :study_plan',
     ],
 
     'grade_calculation' => [

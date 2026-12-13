@@ -25,7 +25,7 @@ return [
 
     'allowed_headers' => ['*'],
 
-    'exposed_headers' => ['Content-Disposition', 'X-Import-Id', 'X-Import-Total', 'X-Import-Success', 'X-Import-Failed'],
+    'exposed_headers' => ['Content-Disposition', 'X-Import-Id', 'X-Import-Total', 'X-Import-Success', 'X-Import-Failed', 'X-Import-Moved'],
 
     'max_age' => 0,
 

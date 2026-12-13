@@ -38,6 +38,7 @@ class StudentImportController extends Controller
                 'X-Import-Total' => (string) $result['import']->total_count,
                 'X-Import-Success' => (string) $result['import']->success_count,
                 'X-Import-Failed' => (string) $result['import']->failed_count,
+                'X-Import-Moved' => (string) $result['moved_count'],
             ],
         );
     }
