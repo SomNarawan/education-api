@@ -23,18 +23,18 @@ class StudentImportRowMapper
      * @param  list<string>  $row  one value per StudentImportLayout::HEADERS column
      * @param  array<string, array>  $lookups  from StudentImportReferences::load()
      * @param  array<string, mixed>  $context
-     * @return array{0: array<string, mixed>, 1: list<string>} attributes and the names that did not resolve
+     * @return array{0: array<string, mixed>, 1: array<string, string>} attributes, and a message per attribute whose name did not resolve
      */
     public function attributes(array $row, array $lookups, array $context): array
     {
         $errors = [];
-        $titleId = $this->references->resolveId($row[2], $lookups['titles'], 'คำนำหน้า', true, $errors);
-        $admissionChannelId = $this->references->resolveId($row[11], $lookups['admission_channels'], 'ช่องทางรับเข้า', true, $errors);
-        $highSchoolId = $this->references->resolveId($row[12], $lookups['high_schools'], 'โรงเรียน ม.ปลาย', false, $errors);
-        $guardianTitleId = $this->references->resolveId($row[13], $lookups['titles'], 'คำนำหน้าผู้ปกครอง', false, $errors);
-        $relationshipId = $this->references->resolveId($row[16], $lookups['relationships'], 'ความสัมพันธ์', false, $errors);
-        $studentStatusId = $this->references->resolveId($row[18], $lookups['student_statuses'], 'สถานะปัจจุบัน', true, $errors);
-        [$teacherId, $teacherFullName] = $this->references->resolveAdvisor($row[10], $lookups['advisors'], $errors);
+        $titleId = $this->references->resolveId($row[2], $lookups['titles'], 'คำนำหน้า', true, $errors, 'title_id');
+        $admissionChannelId = $this->references->resolveId($row[11], $lookups['admission_channels'], 'ช่องทางรับเข้า', true, $errors, 'admission_channel_id');
+        $highSchoolId = $this->references->resolveId($row[12], $lookups['high_schools'], 'โรงเรียน ม.ปลาย', false, $errors, 'high_school_id');
+        $guardianTitleId = $this->references->resolveId($row[13], $lookups['titles'], 'คำนำหน้าผู้ปกครอง', false, $errors, 'guardian_title_id');
+        $relationshipId = $this->references->resolveId($row[16], $lookups['relationships'], 'ความสัมพันธ์', false, $errors, 'guardian_relationship_id');
+        $studentStatusId = $this->references->resolveId($row[18], $lookups['student_statuses'], 'สถานะปัจจุบัน', true, $errors, 'student_status_id');
+        [$teacherId, $teacherFullName] = $this->references->resolveAdvisor($row[10], $lookups['advisors'], $errors, 'teacher_id');
 
         return [[
             'student_code' => $row[0] === '' ? null : $row[0],
@@ -91,6 +91,7 @@ class StudentImportRowMapper
 
         return [
             'student_code' => [
+                'bail',
                 'required',
                 'string',
                 'max:10',
@@ -114,7 +115,7 @@ class StudentImportRowMapper
             'curriculum_code' => ['required', 'string', 'max:255'],
             'study_plan_id' => ['required', 'integer', 'min:1'],
             'study_plan_name_th' => ['required', 'string', 'max:255'],
-            'entry_year' => ['required', 'integer', 'between:1901,2155'],
+            'entry_year' => ['bail', 'required', 'integer', 'between:1901,2155'],
             'teacher_id' => ['nullable', 'string', 'max:50'],
             'teacher_full_name' => ['nullable', 'string', 'max:255'],
             'admission_channel_id' => ['required', 'integer', Rule::exists('admission_channels', 'id')],

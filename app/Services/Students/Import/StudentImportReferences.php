@@ -44,10 +44,10 @@ class StudentImportReferences
     }
 
     /**
-     * @param  list<string>  $errors  receives a message when the value does not resolve
+     * @param  array<string, string>  $errors  receives a message under $field when the value does not resolve
      * @return array{0: ?string, 1: ?string} teacher id and full name
      */
-    public function resolveAdvisor(string $value, array $lookup, array &$errors): array
+    public function resolveAdvisor(string $value, array $lookup, array &$errors, string $field): array
     {
         $key = $this->normalizedKey($value);
 
@@ -58,13 +58,13 @@ class StudentImportReferences
         $matches = array_values($lookup[$key] ?? []);
 
         if ($matches === []) {
-            $errors[] = "ไม่พบอาจารย์ที่ปรึกษา \"{$value}\" ในหลักสูตรที่เลือก";
+            $errors[$field] = "ไม่พบอาจารย์ที่ปรึกษา \"{$value}\" ในหลักสูตรที่เลือก";
 
             return [null, null];
         }
 
         if (count($matches) > 1) {
-            $errors[] = "พบอาจารย์ที่ปรึกษาชื่อ \"{$value}\" มากกว่าหนึ่งคน กรุณาระบุรหัสบัญชีผู้ใช้ในไฟล์แทนชื่อ";
+            $errors[$field] = "พบอาจารย์ที่ปรึกษาชื่อ \"{$value}\" มากกว่าหนึ่งคน กรุณาระบุรหัสบัญชีผู้ใช้ในไฟล์แทนชื่อ";
 
             return [null, null];
         }
@@ -73,7 +73,7 @@ class StudentImportReferences
     }
 
     /**
-     * @param  list<string>  $errors  receives a message when the value is missing or unknown
+     * @param  array<string, string>  $errors  receives a message under $field when the value is missing or unknown
      */
     public function resolveId(
         string $value,
@@ -81,19 +81,20 @@ class StudentImportReferences
         string $label,
         bool $required,
         array &$errors,
+        string $field,
     ): ?int {
         $key = $this->normalizedKey($value);
 
         if ($key === '') {
             if ($required) {
-                $errors[] = "{$label} จำเป็นต้องระบุ";
+                $errors[$field] = "{$label} จำเป็นต้องระบุ";
             }
 
             return null;
         }
 
         if (! isset($lookup[$key])) {
-            $errors[] = __('errors.import.student_reference_missing', [
+            $errors[$field] = __('errors.import.student_reference_missing', [
                 'label' => $label,
                 'value' => $value,
             ]);

@@ -103,14 +103,34 @@ class StudentImportService
                 $dataRows,
             );
             $existingStudents = $this->existingStudents($mappedRows);
+            // The sheet row where each student code first appears in the file.
+            $firstRowByCode = [];
 
             foreach ($dataRows as $index => $sourceRow) {
                 $rowNumber = $index + 1;
                 [$attributes, $referenceErrors] = $mappedRows[$index];
                 $studentCode = $attributes['student_code'];
+
+                // A second row for the same code would overwrite the first
+                // without telling anyone, so it fails and points at the first.
+                if (is_string($studentCode)) {
+                    if (isset($firstRowByCode[$studentCode])) {
+                        $failedRows[] = [...$sourceRow, $this->failureReason($rowNumber, [
+                            __('errors.import.student_code_duplicate_in_file', ['row' => $firstRowByCode[$studentCode]]),
+                        ])];
+
+                        continue;
+                    }
+
+                    $firstRowByCode[$studentCode] = $rowNumber;
+                }
+
                 $student = is_string($studentCode) ? $existingStudents->get($studentCode) : null;
                 $validator = $this->rowMapper->validator($attributes, $student);
-                $errors = [...$referenceErrors, ...$validator->errors()->all()];
+                // A name that did not resolve leaves its id empty: report the
+                // name once, without the validator also saying the id is required.
+                $validatorErrors = array_diff_key($validator->errors()->toArray(), $referenceErrors);
+                $errors = [...array_values($referenceErrors), ...array_merge([], ...array_values($validatorErrors))];
 
                 if ($errors !== []) {
                     $failedRows[] = [...$sourceRow, $this->failureReason($rowNumber, $errors)];
@@ -124,7 +144,6 @@ class StudentImportService
                             $validator->validated(),
                             $studyPlan,
                         );
-                        // A later row with the same code updates this student.
                         $existingStudents->put($created->student_code, $created);
                     } else {
                         $this->saveStudent->updateFromImport(

@@ -192,6 +192,59 @@ class ImportInsertTest extends TestCase
         $this->assertDatabaseCount('students', 0);
     }
 
+    public function test_a_repeated_student_code_in_one_file_fails_and_keeps_the_first_row(): void
+    {
+        $response = $this->importStudents([
+            $this->studentRow(['6700000001', 4 => 'แถวแรก']),
+            $this->studentRow(['6700000001', 4 => 'แถวสอง']),
+        ]);
+
+        $response->assertOk()
+            ->assertHeader('X-Import-Success', '1')
+            ->assertHeader('X-Import-Failed', '1');
+        $this->assertDatabaseCount('students', 1);
+        $this->assertDatabaseHas('students', ['student_code' => '6700000001', 'last_name_th' => 'แถวแรก']);
+
+        $failed = $this->failedRows($response);
+        $this->assertSame('แถว 4: รหัสนิสิตซ้ำกับแถว 3 ในไฟล์เดียวกัน', end($failed[0]));
+    }
+
+    public function test_a_name_that_does_not_resolve_is_reported_once(): void
+    {
+        $response = $this->importStudents([
+            $this->studentRow(['6700000001', 2 => 'คุณ', 11 => 'ไม่มีช่องทางนี้', 18 => '']),
+            $this->studentRow(['6700000002', 9 => 'สองห้าหกเจ็ด']),
+        ]);
+
+        $failed = $this->failedRows($response);
+        $this->assertSame(
+            'แถว 3: ไม่พบคำนำหน้า "คุณ" ในระบบ; ไม่พบช่องทางรับเข้า "ไม่มีช่องทางนี้" ในระบบ; สถานะปัจจุบัน จำเป็นต้องระบุ',
+            end($failed[0]),
+        );
+        $this->assertSame('แถว 4: ปีเข้าเรียน ต้องเป็นจำนวนเต็ม', end($failed[1]));
+    }
+
+    public function test_columns_after_the_template_are_ignored(): void
+    {
+        $response = $this->importStudents(
+            [[...$this->studentRow(['6700000001']), 'หมายเหตุใดๆ']],
+            headers: fn (array $rows) => [[...$rows[0], ''], [...$rows[1], 'หมายเหตุ']],
+        );
+
+        $response->assertOk()->assertHeader('X-Import-Success', '1');
+        $this->assertDatabaseHas('students', ['student_code' => '6700000001']);
+    }
+
+    public function test_a_missing_template_column_still_fails_the_file(): void
+    {
+        $this->importStudents(
+            [array_slice($this->studentRow(['6700000001']), 0, 18)],
+            headers: fn (array $rows) => [array_slice($rows[0], 0, 18), array_slice($rows[1], 0, 18)],
+        )
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.file.0', __('errors.import.student_header_invalid'));
+    }
+
     public function test_teacher_cannot_import_students(): void
     {
         $this->importStudents([$this->studentRow(['6700000001'])], ['role' => ['teacher'], 'nontri_id' => 't', 'faculty_id' => 1])
@@ -335,13 +388,18 @@ class ImportInsertTest extends TestCase
         ];
     }
 
-    private function importStudents(array $rows, array $claims = []): TestResponse
+    /**
+     * @param  ?callable(array): array  $headers  changes the two header rows taken from the template
+     */
+    private function importStudents(array $rows, array $claims = [], ?callable $headers = null): TestResponse
     {
         // Start from the real template so the headers match what users fill in.
         $template = $this->withToken($this->token())
             ->get('/api/students/import/template?curriculum_id=4');
         $template->assertOk();
-        $headers = array_slice(SimpleXLSX::parseData(file_get_contents($template->baseResponse->getFile()->getPathname()))->rows(0), 0, 2);
+        $headers = ($headers ?? fn (array $rows) => $rows)(
+            array_slice(SimpleXLSX::parseData(file_get_contents($template->baseResponse->getFile()->getPathname()))->rows(0), 0, 2),
+        );
 
         $path = Storage::disk('local')->path('students.xlsx');
         SimpleXLSXGen::fromArray([
@@ -353,6 +411,14 @@ class ImportInsertTest extends TestCase
             ...$this->studentImportFields(),
             'file' => new UploadedFile($path, 'students.xlsx', null, null, true),
         ], ['Accept' => 'application/json']);
+    }
+
+    /** Rows of the result workbook's Fail sheet, below its two header rows. */
+    private function failedRows(TestResponse $response): array
+    {
+        $result = SimpleXLSX::parseData(file_get_contents($response->baseResponse->getFile()->getPathname()));
+
+        return array_slice($result->rows(1), 2);
     }
 
     private function importGrades(array $rows, array $claims = []): TestResponse

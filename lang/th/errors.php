@@ -102,6 +102,7 @@ return [
         'student_reference_missing' => 'ไม่พบ:label ":value" ในระบบ',
         'student_result_create_failed' => 'ไม่สามารถสร้างไฟล์ผลลัพธ์การนำเข้าได้',
         'student_row_failed' => 'แถว :row: :errors',
+        'student_code_duplicate_in_file' => 'รหัสนิสิตซ้ำกับแถว :row ในไฟล์เดียวกัน',
         'student_failed' => 'ไม่สามารถนำเข้าข้อมูลได้',
     ],
 

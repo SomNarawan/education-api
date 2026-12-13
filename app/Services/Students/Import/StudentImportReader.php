@@ -74,15 +74,11 @@ class StudentImportReader
             ]);
         }
 
-        if (count($rows[1]) !== count(StudentImportLayout::HEADERS)) {
-            throw ValidationException::withMessages([
-                'file' => __('errors.import.student_header_invalid'),
-            ]);
-        }
-
+        // Columns after the template's last one are never read (sourceRow()
+        // drops them), so a note column added at the end does not fail the file.
         $actualHeaders = array_map(
             fn (mixed $header) => rtrim(trim((string) $header), '*'),
-            $rows[1],
+            array_slice($rows[1], 0, count(StudentImportLayout::HEADERS)),
         );
 
         if ($actualHeaders !== StudentImportLayout::HEADERS) {
