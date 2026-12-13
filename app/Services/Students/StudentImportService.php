@@ -7,6 +7,8 @@ use App\Constants\Status;
 use App\Models\DataImport;
 use App\Models\ImportType;
 use App\Models\Student;
+use App\Models\StudentStatus;
+use App\Services\AcademicCalendars\AcademicCalendarPeriodResolver;
 use App\Services\Students\Import\StudentImportReader;
 use App\Services\Students\Import\StudentImportReferences;
 use App\Services\Students\Import\StudentImportResultWriter;
@@ -14,6 +16,7 @@ use App\Services\Students\Import\StudentImportRowMapper;
 use App\Services\Students\Import\StudentImportSelection;
 use App\Services\Students\Import\StudentImportTemplate;
 use App\Services\StudyPlans\StudentStudyPlanService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
@@ -36,6 +39,7 @@ class StudentImportService
         private readonly StudentImportRowMapper $rowMapper,
         private readonly StudentImportResultWriter $resultWriter,
         private readonly StudentImportSelection $selection,
+        private readonly AcademicCalendarPeriodResolver $calendarResolver,
     ) {}
 
     /**
@@ -73,7 +77,8 @@ class StudentImportService
             'curriculum_code' => $curriculumCode,
             'study_plan_name_th' => $studyPlanNameTh,
             'is_international' => $isInternational,
-        ] = $this->selection->resolve($curriculumId, $studyPlanId);
+            'curriculum' => $curriculumDetails,
+        ] = $this->selection->resolve($curriculumId, $studyPlanId, $systemDepartmentId);
 
         $import = DataImport::query()->create([
             'import_type_id' => $importType->id,
@@ -106,6 +111,12 @@ class StudentImportService
                 fn (array $sourceRow): array => $this->rowMapper->attributes($sourceRow, $lookups, $context),
                 $dataRows,
             );
+            $timeline = [
+                'current_year' => $this->currentAcademicYear($isInternational),
+                'curriculum_code' => $curriculumCode,
+                'curriculum' => $curriculumDetails,
+                'status_names' => StudentStatus::query()->pluck('status_name', 'id')->all(),
+            ];
             $existingStudents = $this->existingStudents($mappedRows);
             // The sheet row where each student code first appears in the file.
             $firstRowByCode = [];
@@ -130,7 +141,7 @@ class StudentImportService
                 }
 
                 $student = is_string($studentCode) ? $existingStudents->get($studentCode) : null;
-                $validator = $this->rowMapper->validator($attributes, $student);
+                $validator = $this->rowMapper->validator($attributes, $student, $timeline);
                 // A name that did not resolve leaves its id empty: report the
                 // name once, without the validator also saying the id is required.
                 $validatorErrors = array_diff_key($validator->errors()->toArray(), $referenceErrors);
@@ -221,6 +232,21 @@ class StudentImportService
             ->chunk(1000)
             ->flatMap(fn (Collection $chunk) => Student::query()->whereIn('student_code', $chunk->all())->get())
             ->keyBy('student_code');
+    }
+
+    /**
+     * The C.E. academic year of the current calendar term, the one study
+     * years are counted from. Without a ready calendar it is the calendar
+     * year of today, so a future entry year is still caught.
+     */
+    private function currentAcademicYear(bool $isInternational): int
+    {
+        $today = CarbonImmutable::today(config('app.timezone'));
+        $calendar = $this->calendarResolver->resolve($today, $isInternational ? 'international' : 'thai');
+
+        return $calendar['status'] === 'ready' && is_numeric($calendar['academic_year'] ?? null)
+            ? (int) $calendar['academic_year']
+            : $today->year;
     }
 
     private function resultStatus(int $successCount, int $failedCount): string

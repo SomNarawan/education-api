@@ -9,8 +9,8 @@
         "file_name": "student-import-mixed.xlsx",
         "file_result_path": "imports/students/1/result.xlsx",
         "total_count": 4,
-        "success_count": 2,
-        "failed_count": 2,
+        "success_count": 1,
+        "failed_count": 3,
         "status": "completed_with_errors",
         "error_message": null,
         "imported_by": "tester",
@@ -81,27 +81,6 @@
             "",
             "0899999999",
             "กำลังศึกษา"
-        ],
-        [
-            "6600000002",
-            "",
-            "mr.",
-            "สมหญิง",
-            "ใจดี",
-            "Somchai",
-            "Jaidee",
-            "0812345678",
-            "somchai@ku.th",
-            "2023",
-            "",
-            "TCAS",
-            "",
-            "Mr.",
-            "สมศักดิ์",
-            "ใจดี",
-            "",
-            "0899999999",
-            "กำลังศึกษา"
         ]
     ],
     "fail_sheet": [
@@ -150,6 +129,28 @@
             "สาเหตุที่ไม่สำเร็จ"
         ],
         [
+            "6600000002",
+            "",
+            "mr.",
+            "สมหญิง",
+            "ใจดี",
+            "Somchai",
+            "Jaidee",
+            "0812345678",
+            "somchai@ku.th",
+            "2023",
+            "",
+            "TCAS",
+            "",
+            "Mr.",
+            "สมศักดิ์",
+            "ใจดี",
+            "",
+            "0899999999",
+            "กำลังศึกษา",
+            "แถว 4: ปีเข้าเรียน ต้องเป็นปี พ.ศ. 4 หลัก เช่น 2569"
+        ],
+        [
             "66000X",
             "",
             "ด.ช.",
@@ -169,7 +170,7 @@
             "",
             "0899999999",
             "กำลังศึกษา",
-            "แถว 6: ไม่พบคำนำหน้า \"ด.ช.\" ในระบบ; ไม่พบอาจารย์ที่ปรึกษา \"ไม่มีชื่อ\" ในหลักสูตรที่เลือก; รูปแบบ รหัสนิสิต ไม่ถูกต้อง; ชื่อภาษาไทย จำเป็นต้องระบุ; เบอร์โทร ต้องเป็นตัวเลข 10 หลัก; อีเมล รูปแบบไม่ถูกต้อง"
+            "แถว 6: ไม่พบคำนำหน้า \"ด.ช.\" ในระบบ; ไม่พบอาจารย์ที่ปรึกษา \"ไม่มีชื่อ\" ในหลักสูตรที่เลือก; รหัสนิสิต ต้องเป็นตัวเลข 10 หลัก; ชื่อภาษาไทย จำเป็นต้องระบุ; เบอร์โทร ต้องเป็นตัวเลข 10 หลัก; อีเมล รูปแบบไม่ถูกต้อง"
         ],
         [
             "6600000003",
@@ -225,39 +226,6 @@
                 "student_status_id": 5,
                 "is_international": true
             }
-        ],
-        [
-            "update",
-            7,
-            {
-                "student_code": "6600000002",
-                "student_id_card": null,
-                "title_id": 1,
-                "first_name_th": "สมหญิง",
-                "last_name_th": "ใจดี",
-                "first_name_en": "Somchai",
-                "last_name_en": "Jaidee",
-                "phone": "0812345678",
-                "email": "somchai@ku.th",
-                "system_department_id": 10,
-                "curriculum_id": 123,
-                "curriculum_code": "CUR-123",
-                "study_plan_id": 99,
-                "study_plan_name_th": "แผนปกติ",
-                "entry_year": 2023,
-                "teacher_id": null,
-                "teacher_full_name": null,
-                "admission_channel_id": 2,
-                "high_school_id": null,
-                "guardian_title_id": 1,
-                "guardian_first_name_th": "สมศักดิ์",
-                "guardian_last_name_th": "ใจดี",
-                "guardian_relationship_id": null,
-                "guardian_phone": "0899999999",
-                "student_status_id": 5,
-                "is_international": true
-            },
-            "tester"
         ]
     ]
 }

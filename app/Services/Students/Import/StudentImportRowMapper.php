@@ -35,6 +35,11 @@ class StudentImportRowMapper
         $relationshipId = $this->references->resolveId($row[16], $lookups['relationships'], 'ความสัมพันธ์', false, $errors, 'guardian_relationship_id');
         $studentStatusId = $this->references->resolveId($row[18], $lookups['student_statuses'], 'สถานะปัจจุบัน', true, $errors, 'student_status_id');
         [$teacherId, $teacherFullName] = $this->references->resolveAdvisor($row[10], $lookups['advisors'], $errors, 'teacher_id');
+        $entryYear = $this->entryYear($row[9]);
+
+        if ($row[9] !== '' && $entryYear === null) {
+            $errors['entry_year'] = __('errors.import.student_entry_year_format');
+        }
 
         return [[
             'student_code' => $row[0] === '' ? null : $row[0],
@@ -51,7 +56,7 @@ class StudentImportRowMapper
             'curriculum_code' => $context['curriculum_code'],
             'study_plan_id' => $context['study_plan_id'],
             'study_plan_name_th' => $context['study_plan_name_th'],
-            'entry_year' => $this->entryYear($row[9]),
+            'entry_year' => $entryYear,
             'teacher_id' => $teacherId,
             'teacher_full_name' => $teacherFullName,
             'admission_channel_id' => $admissionChannelId,
@@ -67,16 +72,141 @@ class StudentImportRowMapper
     }
 
     /**
+     * $timeline holds what the row's dates are checked against:
+     * current_year (C.E. academic year of the current calendar term),
+     * curriculum_code, curriculum (from StudentImportSelection) and
+     * status_names (student status id => name). A missing value skips the
+     * checks that need it.
+     *
      * @param  Student|null  $student  the existing student the row updates
+     * @param  array<string, mixed>  $timeline
      */
-    public function validator(array $attributes, ?Student $student): Validator
+    public function validator(array $attributes, ?Student $student, array $timeline = []): Validator
     {
-        return ValidatorFactory::make(
+        $validator = ValidatorFactory::make(
             $attributes,
             $this->rules($student),
             $this->messages(),
             $this->attributeNames(),
         );
+
+        $validator->after(function (Validator $validator) use ($attributes, $timeline): void {
+            $this->checkTimeline($validator, $attributes, $timeline);
+        });
+
+        return $validator;
+    }
+
+    /**
+     * Checks that the entry year, the status and the student code fit the
+     * academic calendar and the curriculum, the way they do in real life.
+     */
+    private function checkTimeline(Validator $validator, array $attributes, array $timeline): void
+    {
+        $errors = $validator->errors();
+        $entryYear = $attributes['entry_year'] ?? null;
+
+        if (! is_int($entryYear) || $errors->has('entry_year')) {
+            return;
+        }
+
+        $entryYearTh = $entryYear + 543;
+        $studentCode = $attributes['student_code'] ?? null;
+
+        // Student codes start with the last two digits of the B.E. entry year.
+        if (is_string($studentCode) && ! $errors->has('student_code')) {
+            $prefix = str_pad((string) ($entryYearTh % 100), 2, '0', STR_PAD_LEFT);
+
+            if (! str_starts_with($studentCode, $prefix)) {
+                $errors->add('student_code', __('errors.import.student_code_entry_year_mismatch', [
+                    'student_code' => $studentCode,
+                    'entry_year' => $entryYearTh,
+                    'prefix' => $prefix,
+                ]));
+            }
+        }
+
+        $curriculum = $timeline['curriculum'] ?? [];
+        $curriculumCode = (string) ($timeline['curriculum_code'] ?? '');
+        $startYear = $curriculum['start_year'] ?? null;
+        $endYear = $curriculum['end_year'] ?? null;
+
+        if (is_int($startYear) && $entryYear < $startYear) {
+            $errors->add('entry_year', __('errors.import.student_entry_year_before_curriculum', [
+                'entry_year' => $entryYearTh,
+                'curriculum' => $curriculumCode,
+                'start_year' => $startYear + 543,
+            ]));
+        }
+
+        if (is_int($endYear) && $entryYear > $endYear) {
+            $errors->add('entry_year', __('errors.import.student_entry_year_after_curriculum', [
+                'entry_year' => $entryYearTh,
+                'curriculum' => $curriculumCode,
+                'end_year' => $endYear + 543,
+            ]));
+        }
+
+        $currentYear = $timeline['current_year'] ?? null;
+
+        if (! is_int($currentYear)) {
+            return;
+        }
+
+        // No status can belong to a student who has not entered yet.
+        if ($entryYear > $currentYear) {
+            $errors->add('entry_year', __('errors.import.student_entry_year_future', [
+                'entry_year' => $entryYearTh,
+                'current_year' => $currentYear + 543,
+            ]));
+
+            return;
+        }
+
+        $studyYear = $currentYear - $entryYear + 1;
+        $status = $timeline['status_names'][$attributes['student_status_id'] ?? 0] ?? null;
+        $level = $curriculum['level'] ?? null;
+        $duration = $curriculum['duration_years'] ?? null;
+
+        if ($status === Status::STUDYING) {
+            $maxYears = $this->limit('max_study_years', $level, is_int($duration) ? $duration * 2 : null);
+
+            if ($maxYears !== null && $studyYear > $maxYears) {
+                $errors->add('entry_year', __('errors.import.student_study_year_over_limit', [
+                    'entry_year' => $entryYearTh,
+                    'study_year' => $studyYear,
+                    'max_years' => $maxYears,
+                ]));
+            }
+        }
+
+        if ($status === Status::GRADUATED) {
+            $minYear = $this->limit('min_graduation_study_years', $level, is_int($duration) ? $duration : null);
+
+            if ($minYear !== null && $studyYear < $minYear) {
+                $errors->add('entry_year', __('errors.import.student_graduated_too_early', [
+                    'entry_year' => $entryYearTh,
+                    'study_year' => $studyYear,
+                    'min_year' => $minYear,
+                ]));
+            }
+        }
+    }
+
+    /**
+     * A limit from config/student_import.php for the curriculum's level: the
+     * configured number, the curriculum-based default when it is null, or
+     * null (no check) for a level the config does not list.
+     */
+    private function limit(string $key, ?string $level, ?int $curriculumDefault): ?int
+    {
+        $limits = config("student_import.{$key}", []);
+
+        if ($level === null || ! array_key_exists($level, $limits)) {
+            return null;
+        }
+
+        return is_int($limits[$level]) ? $limits[$level] : $curriculumDefault;
     }
 
     private function rules(?Student $student): array
@@ -94,8 +224,7 @@ class StudentImportRowMapper
                 'bail',
                 'required',
                 'string',
-                'max:10',
-                'regex:/^\d+$/',
+                'digits:10',
                 $studentCodeUnique,
             ],
             'student_id_card' => ['nullable', 'string', 'max:13', $studentIdCardUnique],
@@ -187,17 +316,16 @@ class StudentImportRowMapper
     }
 
     /**
-     * A four-digit Buddhist year becomes A.D.; anything else is left for
-     * validation to reject.
+     * The template asks for a four-digit Buddhist year; it becomes A.D. A
+     * two-digit or A.D. year is not guessed at: it gives null, reported as a
+     * format error.
      */
-    private function entryYear(string $value): mixed
+    private function entryYear(string $value): ?int
     {
-        if ($value === '' || ! preg_match('/^\d{4}$/', $value)) {
-            return $value;
+        if (! preg_match('/^\d{4}$/', $value) || (int) $value < 2400) {
+            return null;
         }
 
-        $year = (int) $value;
-
-        return $year >= 2400 ? $year - 543 : $year;
+        return (int) $value - 543;
     }
 }

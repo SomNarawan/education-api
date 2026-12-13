@@ -58,6 +58,7 @@ class ImportInsertTest extends TestCase
             ['id' => 2, 'type' => 'grade', 'status' => Status::ACTIVE, ...$this->auditColumns()],
         ]);
         $this->insertDepartment(10);
+        $this->insertDepartment(11);
 
         $cmis = $this->mock(CmisApi::class);
         $cmis->shouldReceive('getCurriculumPersonnel')->andReturn([
@@ -65,7 +66,12 @@ class ImportInsertTest extends TestCase
         ]);
         // What the import form's drop-downs offer: curriculum 4 with its active plan 3.
         $cmis->shouldReceive('getCurriculums')->andReturn([
-            ['id' => 4, 'code' => 'CUR-4', 'status' => 'published', 'is_international' => false],
+            [
+                'id' => 4, 'code' => 'CUR-4', 'status' => 'published', 'is_international' => false,
+                // A 4-year bachelor's curriculum first used in 2560 (2017), of department 10.
+                'level' => 'bachelor', 'duration_years' => 4, 'start_year' => 2017, 'end_year' => null,
+                'department_name_en' => 'Department 10', 'department_name_th' => 'ภาควิชา 10',
+            ],
             ['id' => 5, 'code' => 'CUR-5', 'status' => 'draft', 'is_international' => false],
         ]);
         $cmis->shouldReceive('getCurriculumPlans')->with(4)->andReturn([
@@ -231,7 +237,7 @@ class ImportInsertTest extends TestCase
             'แถว 3: ไม่พบคำนำหน้า "คุณ" ในระบบ; ไม่พบช่องทางรับเข้า "ไม่มีช่องทางนี้" ในระบบ; สถานะปัจจุบัน จำเป็นต้องระบุ',
             end($failed[0]),
         );
-        $this->assertSame('แถว 4: ปีเข้าเรียน ต้องเป็นจำนวนเต็ม', end($failed[1]));
+        $this->assertSame('แถว 4: ปีเข้าเรียน ต้องเป็นปี พ.ศ. 4 หลัก เช่น 2569', end($failed[1]));
     }
 
     public function test_columns_after_the_template_are_ignored(): void
@@ -291,6 +297,50 @@ class ImportInsertTest extends TestCase
             'plan of another curriculum' => [['study_plan_id' => 99], 'study_plan_id'],
             'deactivated plan' => [['study_plan_id' => 8], 'study_plan_id'],
             'unknown department' => [['system_department_id' => 999], 'system_department_id'],
+            'curriculum of another department' => [['system_department_id' => 11], 'system_department_id'],
+        ];
+    }
+
+    /**
+     * Today is 2026-12-01, in academic year 2569 (2026); curriculum 4 is a
+     * 4-year bachelor's curriculum first used in 2560.
+     */
+    #[DataProvider('studentTimelines')]
+    public function test_a_row_must_fit_the_calendar_and_the_curriculum(array $overrides, ?string $reason): void
+    {
+        $response = $this->importStudents([$this->studentRow($overrides)])->assertOk();
+
+        if ($reason === null) {
+            $response->assertHeader('X-Import-Success', '1');
+
+            return;
+        }
+
+        $response->assertHeader('X-Import-Failed', '1');
+        $this->assertSame("แถว 3: {$reason}", end($this->failedRows($response)[0]));
+        $this->assertDatabaseCount('students', 0);
+    }
+
+    public static function studentTimelines(): array
+    {
+        $graduated = 18;
+        $retired = 18;
+
+        return [
+            'studying, first year' => [['6900000001', 9 => '2569'], null],
+            'studying, eighth year' => [['6200000001', 9 => '2562'], null],
+            'studying, ninth year' => [['6100000001', 9 => '2561'], 'สถานะกำลังศึกษา แต่ปีเข้าเรียน 2561 ทำให้เป็นชั้นปีที่ 9 เกินระยะเวลาศึกษาสูงสุด 8 ปี'],
+            'studying, next year' => [['7000000001', 9 => '2570'], 'ปีเข้าเรียน 2570 เกินปีการศึกษาปัจจุบัน (2569)'],
+            'graduated in the fourth year' => [['6600000001', 9 => '2566', $graduated => 'จบการศึกษา'], null],
+            'graduated in the first year' => [['6900000001', 9 => '2569', $graduated => 'จบการศึกษา'], 'สถานะจบการศึกษา แต่ปีเข้าเรียน 2569 เพิ่งถึงชั้นปีที่ 1 (ต้องถึงชั้นปีที่ 4 ขึ้นไป)'],
+            'graduated, next year' => [['7000000001', 9 => '2570', $graduated => 'จบการศึกษา'], 'ปีเข้าเรียน 2570 เกินปีการศึกษาปัจจุบัน (2569)'],
+            'retired long ago' => [['6000000001', 9 => '2560', $retired => 'พ้นสภาพนิสิต'], null],
+            'retired, next year' => [['7000000001', 9 => '2570', $retired => 'พ้นสภาพนิสิต'], 'ปีเข้าเรียน 2570 เกินปีการศึกษาปัจจุบัน (2569)'],
+            'before the curriculum' => [['5900000001', 9 => '2559', $retired => 'พ้นสภาพนิสิต'], 'ปีเข้าเรียน 2559 ก่อนปีที่หลักสูตร CUR-4 เริ่มใช้ (2560) กรุณาเลือกหลักสูตรที่นิสิตเข้าศึกษา'],
+            'code of another year' => [['6500000001', 9 => '2569'], 'รหัสนิสิต 6500000001 ไม่ตรงกับปีเข้าเรียน 2569 (รหัสควรขึ้นต้นด้วย 69)'],
+            'short code' => [['123'], 'รหัสนิสิต ต้องเป็นตัวเลข 10 หลัก'],
+            'C.E. year' => [['6700000001', 9 => '2024'], 'ปีเข้าเรียน ต้องเป็นปี พ.ศ. 4 หลัก เช่น 2569'],
+            'two-digit year' => [['6700000001', 9 => '67'], 'ปีเข้าเรียน ต้องเป็นปี พ.ศ. 4 หลัก เช่น 2569'],
         ];
     }
 
