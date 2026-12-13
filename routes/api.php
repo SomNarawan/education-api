@@ -118,6 +118,8 @@ Route::prefix('students')->group(function (): void {
     Route::get('/advisor-summary/history', [AdvisorSummaryController::class, 'history']);
     Route::get('/advisor-summary/history/{academicYear}/{semester}', [AdvisorSummaryController::class, 'termStudents'])
         ->whereNumber(['academicYear', 'semester']);
+    Route::get('/advisor-summary/history/{academicYear}/{semester}/missing', [AdvisorSummaryController::class, 'missingTermStudents'])
+        ->whereNumber(['academicYear', 'semester']);
 
     Route::prefix('department-dashboard')->controller(DepartmentDashboardController::class)->group(function (): void {
         Route::get('/', 'overview');
@@ -125,6 +127,7 @@ Route::prefix('students')->group(function (): void {
             ->whereIn('range', [AdvisorSummaryService::RANGE_HIGH, AdvisorSummaryService::RANGE_GOOD, AdvisorSummaryService::RANGE_WARNING, AdvisorSummaryService::RANGE_RISK, AdvisorSummaryService::NO_GPAX]);
         Route::get('/history', 'history');
         Route::get('/history/{academicYear}/{semester}', 'termStudents')->whereNumber(['academicYear', 'semester']);
+        Route::get('/history/{academicYear}/{semester}/missing', 'missingTermStudents')->whereNumber(['academicYear', 'semester']);
     });
 
     Route::get('/{id}/academic-overview', [StudentJsonDataController::class, 'academicOverview'])

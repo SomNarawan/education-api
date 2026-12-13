@@ -55,6 +55,13 @@ class DepartmentDashboardController extends Controller
         )]);
     }
 
+    public function missingTermStudents(ShowAdvisorSummaryRequest $request, int $academicYear, int $semester): JsonResponse
+    {
+        [$departmentId, $teacherId] = $this->scope($request);
+
+        return ApiResponse::success(['students' => $this->summary->studentsWithoutResult($teacherId, $academicYear, $semester, $departmentId)]);
+    }
+
     /** @return array{int, string|null} */
     private function scope(ShowAdvisorSummaryRequest $request): array
     {

@@ -83,6 +83,20 @@ class AdvisorSummaryController extends Controller
         );
     }
 
+    /** API: GET /api/students/advisor-summary/history/{academicYear}/{semester}/missing — studying students without a result in the term. */
+    public function missingTermStudents(ShowAdvisorSummaryRequest $request, int $academicYear, int $semester): JsonResponse
+    {
+        $advisor = $this->advisorOf($request);
+        if ($advisor instanceof JsonResponse) {
+            return $advisor;
+        }
+
+        return ApiResponse::success(
+            ['students' => $this->summary->studentsWithoutResult($advisor[0], $academicYear, $semester)],
+            __('success.advisor_summary.loaded')
+        );
+    }
+
     /**
      * @return array{0: string|null, 1: list<array<string, mixed>>|null}|JsonResponse
      */

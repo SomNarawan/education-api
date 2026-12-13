@@ -2,6 +2,7 @@
 
 namespace App\Services\Students;
 
+use App\Constants\Status;
 use App\Constants\StudySemester;
 use App\Services\Storage\LocalJsonFileStore;
 use App\Services\Storage\StudentDataPaths;
@@ -69,10 +70,8 @@ class AdvisorHistoryService
     /** The latest term with grades of a student, or null when there are none. */
     public function latestTermOf(int $studentId): ?array
     {
-        $payload = $this->read(StudentDataPaths::gradeAttempts($studentId)) ?? [];
-        $attempts = array_values(array_filter(array_is_list($payload) ? $payload : ($payload['grade_attempts'] ?? []), 'is_array'));
         $latest = null;
-        foreach ($attempts as $attempt) {
+        foreach ($this->attemptsOf($studentId) as $attempt) {
             $period = $this->periodOf($attempt);
             if ($period !== null && ($latest === null || $period > $latest['period'])) {
                 $latest = ['period' => $period, 'attempt' => $attempt];
@@ -88,9 +87,55 @@ class AdvisorHistoryService
             'term_label' => ($year + 543).' '.$this->semesterName($latest['attempt'], $semester)];
     }
 
+    /** The last study year of the study plan of a student, or null when the plan is unknown. */
+    public function planYears(int $planId, string $studentCode): ?int
+    {
+        $slots = $this->planOf($planId, $studentCode)['data'] ?? null;
+        $years = is_array($slots) ? array_filter(array_column($slots, 'plan_study_year'), 'is_numeric') : [];
+
+        return $years === [] ? null : (int) max($years);
+    }
+
+    /** Only the first and second semester: most students do not register in other terms. */
+    public static function isRegularTerm(int $semester): bool
+    {
+        return in_array($semester, [StudySemester::FIRST, StudySemester::SECOND], true);
+    }
+
+    /** Whether a term of this academic year should be followed up for the student: studying now and already admitted. */
+    public static function expectsResult(object $student, int $academicYear): bool
+    {
+        return ($student->status_name ?? null) === Status::STUDYING && (int) $student->entry_year <= $academicYear;
+    }
+
+    public function hasResultIn(int $studentId, int $academicYear, int $semester): bool
+    {
+        foreach ($this->attemptsOf($studentId) as $attempt) {
+            if ($this->periodOf($attempt) === [$academicYear, $semester]) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Whether any attempt carries a grade point for credit, so that a GPAX of the student means something. */
+    public function hasGradedCredit(int $studentId): bool
+    {
+        return $this->gpaxUpTo($this->attemptsOf($studentId), PHP_INT_MAX, PHP_INT_MAX) !== null;
+    }
+
+    private function attemptsOf(int $studentId): array
+    {
+        $payload = $this->read(StudentDataPaths::gradeAttempts($studentId)) ?? [];
+        $attempts = array_is_list($payload) ? $payload : ($payload['grade_attempts'] ?? []);
+
+        return is_array($attempts) ? array_values(array_filter($attempts, 'is_array')) : [];
+    }
+
     private function cacheKey(Collection $students, bool $includeAdvisorTrends): string
     {
-        return 'advisor-history:v6:'.hash('sha256', $students->toJson()).($includeAdvisorTrends ? ':department-trends' : '');
+        return 'advisor-history:v7:'.hash('sha256', $students->toJson()).($includeAdvisorTrends ? ':department-trends' : '');
     }
 
     private function store(Collection $students, string $key, bool $includeAdvisorTrends): array
@@ -327,12 +372,13 @@ class AdvisorHistoryService
         $annual = [];
         $terms = [];
         $withHistory = 0;
+        // The terms with a result of each student, including students without any.
+        $resultTerms = [];
 
         foreach ($students as $student) {
             $code = (string) $student->student_code;
-            $payload = $this->read(StudentDataPaths::gradeAttempts((int) $student->id)) ?? [];
-            $attempts = array_is_list($payload) ? $payload : ($payload['grade_attempts'] ?? []);
-            $attempts = is_array($attempts) ? array_values(array_filter($attempts, 'is_array')) : [];
+            $attempts = $this->attemptsOf((int) $student->id);
+            $resultTerms[(int) $student->id] = [];
             if ($attempts === []) {
                 continue;
             }
@@ -354,6 +400,8 @@ class AdvisorHistoryService
                 $periods[$key]['name'] = $this->semesterName($attempt, $semester, $periods[$key]['name']);
                 $periods[$key]['study_year'] ??= is_numeric($attempt['study_year'] ?? null) ? (int) $attempt['study_year'] : null;
             }
+
+            $resultTerms[(int) $student->id] = array_fill_keys(array_keys($periods), true);
 
             $annualGrades = $this->annualGpa($attempts, $entry);
             $withHistory += (int) ($periods !== [] || $annualGrades !== []);
@@ -405,6 +453,13 @@ class AdvisorHistoryService
             $years[] = ['study_year' => $year, 'cohorts' => array_values($cohorts)];
         }
         ksort($terms, SORT_NATURAL);
+
+        foreach ($terms as $key => $term) {
+            $terms[$key]['no_result_count'] = self::isRegularTerm($term['semester_order'])
+                ? $students->filter(fn (object $student): bool => self::expectsResult($student, $term['academic_year'])
+                    && ! isset($resultTerms[(int) $student->id][$key]))->count()
+                : null;
+        }
 
         return [
             'gpa_by_study_year' => $years,

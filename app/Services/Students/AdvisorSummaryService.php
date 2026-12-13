@@ -31,6 +31,8 @@ class AdvisorSummaryService
 
     public const PLAN_UNKNOWN = 'unknown';
 
+    private const FOLLOW_UP_GPAX = 2.00;
+
     public function __construct(
         private readonly LocalJsonFileStore $jsonFiles,
         private readonly AdvisorHistoryService $history,
@@ -80,6 +82,7 @@ class AdvisorSummaryService
             : DB::table('students')
                 ->join('student_statuses', 'student_statuses.id', '=', 'students.student_status_id')
                 ->leftJoin('titles', 'titles.id', '=', 'students.title_id')
+                ->when($departmentId !== null, fn ($query) => $query->leftJoin('admission_channels', 'admission_channels.id', '=', 'students.admission_channel_id'))
                 ->whereNull('students.deleted_at')
                 ->when($departmentId !== null, fn ($query) => $query->where('students.system_department_id', $departmentId))
                 ->when($teacherId !== null, fn ($query) => $query->where('students.teacher_id', $teacherId))
@@ -95,7 +98,7 @@ class AdvisorSummaryService
                     'students.gpax',
                     'students.updated_at',
                     'student_statuses.status_name',
-                    ...($departmentId === null ? [] : ['students.teacher_id', 'students.teacher_full_name']),
+                    ...($departmentId === null ? [] : ['students.teacher_id', 'students.teacher_full_name', 'admission_channels.channel_name as admission_channel']),
                 ]);
 
         $rows->each(function (object $row) use ($departmentId): void {
@@ -130,6 +133,7 @@ class AdvisorSummaryService
         $gpaxMissing = 0;
         $offPlanStudents = [];
         $unitReviewStudents = [];
+        $overDuration = 0;
         $usingImport = false;
         $advisorsByPlan = [];
         $showAdvisorBreakdown = $departmentId !== null && $teacherId === null;
@@ -162,11 +166,22 @@ class AdvisorSummaryService
                 'current_gpax' => $row->gpax === null ? null : (float) $row->gpax,
                 'gpax' => $row->gpax === null ? null : (float) $row->gpax,
                 'status' => $kind,
+                ...($departmentId === null ? [] : ['admission_channel' => $row->admission_channel]),
             ];
             $advisorId = $showAdvisorBreakdown ? (string) ($row->teacher_id ?? '') : '';
+            $assessment = null;
+            if ($kind === 'studying') {
+                $assessment = $this->pendingCoursesOf((int) $row->id, (string) $row->student_code, (int) $row->study_plan_id);
+                $student = [...$student, 'plan_status' => $this->planStatusOf($assessment),
+                    'latest_grade_term' => $this->history->latestTermOf((int) $row->id),
+                    'over_duration' => $this->isOverDuration($row)];
+                $overDuration += (int) $student['over_duration'];
+            }
+            $rosterStudent = empty($assessment['unassessed']) ? $student
+                : [...$student, 'unassessed_courses' => $assessment['unassessed']];
             $byEntryYear[$year]['students'][] = $showAdvisorBreakdown && $kind === 'studying'
-                ? [...$student, 'teacher_id' => $advisorId === '' ? null : $advisorId]
-                : $student;
+                ? [...$rosterStudent, 'teacher_id' => $advisorId === '' ? null : $advisorId]
+                : $rosterStudent;
 
             if ($kind !== 'studying' && $kind !== 'graduated') {
                 continue;
@@ -189,15 +204,12 @@ class AdvisorSummaryService
                     $studyingByStudyYear[(int) $row->study_year]++;
                 }
 
-                $assessment = $this->pendingCoursesOf((int) $row->id, (string) $row->student_code, (int) $row->study_plan_id);
                 $usingImport = $usingImport || ! empty($assessment['used_import']);
-                $plan = $this->planStatusOf($assessment);
+                $plan = $student['plan_status'];
                 $pending = $assessment['confirmed'] ?? [];
+                $followUp = $plan === self::PLAN_OFF ? $this->followUpReasons($row, $student['over_duration']) : [];
                 if (! empty($assessment['unassessed'])) {
-                    $unitReviewStudents[] = [...$student, 'unassessed_courses' => $assessment['unassessed']];
-                    $roster = &$byEntryYear[$year]['students'];
-                    $roster[array_key_last($roster)]['unassessed_courses'] = $assessment['unassessed'];
-                    unset($roster);
+                    $unitReviewStudents[] = $rosterStudent;
                 }
                 $planStatus[$plan] = ($planStatus[$plan] ?? 0) + 1;
                 $byEntryYear[$year]['plan'][$plan] = ($byEntryYear[$year]['plan'][$plan] ?? 0) + 1;
@@ -205,15 +217,16 @@ class AdvisorSummaryService
                     $advisorsByPlan[$advisorId] ??= [
                         'teacher_id' => $advisorId === '' ? null : (string) $advisorId,
                         'teacher_full_name' => $advisorId === '' ? null : $row->teacher_full_name,
-                        'studying' => 0, 'plan' => $this->emptyPlanStatus(),
+                        'studying' => 0, 'follow_up' => 0, 'plan' => $this->emptyPlanStatus(),
                     ];
                     $advisorsByPlan[$advisorId]['teacher_full_name'] ??= $advisorId === '' ? null : $row->teacher_full_name;
                     $advisorsByPlan[$advisorId]['studying']++;
+                    $advisorsByPlan[$advisorId]['follow_up'] += (int) ($followUp !== []);
                     $advisorsByPlan[$advisorId]['plan'][$plan] = ($advisorsByPlan[$advisorId]['plan'][$plan] ?? 0) + 1;
                 }
                 if ($plan === self::PLAN_OFF) {
-                    $offPlanStudents[] = [...$student, 'plan_status' => self::PLAN_OFF,
-                        'latest_grade_term' => $this->history->latestTermOf((int) $row->id),
+                    $offPlanStudents[] = [...$student,
+                        'follow_up_reasons' => $followUp,
                         ...($departmentId === null ? [] : ['advisor_name' => $row->advisor_name]),
                         ...AdvisorHistoryService::pendingDetails($pending), 'unassessed_courses' => $assessment['unassessed']];
                 }
@@ -244,6 +257,7 @@ class AdvisorSummaryService
             ),
             'plan_status' => $planStatus,
             'off_plan_students' => $offPlanStudents,
+            'over_duration_count' => $overDuration,
             'unit_review_students' => $unitReviewStudents,
             'by_entry_year' => array_values($byEntryYear),
             // GPAX of a student who is studying or has graduated that is exactly
@@ -300,10 +314,72 @@ class AdvisorSummaryService
                 'plan_status' => $this->planStatusOf($pending),
                 'unassessed_courses' => $pending['unassessed'] ?? [],
                 'latest_grade_term' => $this->history->latestTermOf((int) $row->id),
+                'over_duration' => $this->isOverDuration($row),
             ];
         }
 
         return $students;
+    }
+
+    /**
+     * The students studying now who have no result in the term, with how far
+     * their grades go and what was outstanding at their latest assessment.
+     * It only says what this system holds, not why a result is missing.
+     */
+    public function studentsWithoutResult(?string $teacherId, int $academicYear, int $semester, ?int $departmentId = null): array
+    {
+        if (! AdvisorHistoryService::isRegularTerm($semester)) {
+            return [];
+        }
+
+        $students = [];
+        foreach ($this->studentRows($teacherId, $departmentId) as $row) {
+            if (! AdvisorHistoryService::expectsResult($row, $academicYear)
+                || $this->history->hasResultIn((int) $row->id, $academicYear, $semester)) {
+                continue;
+            }
+
+            $assessment = $this->pendingCoursesOf((int) $row->id, (string) $row->student_code, (int) $row->study_plan_id);
+            $students[] = [
+                'id' => (int) $row->id,
+                'student_code' => (string) $row->student_code,
+                'full_name_th' => $row->full_name_th,
+                'study_year' => $row->study_year === null ? null : (int) $row->study_year,
+                'current_gpax' => $row->gpax === null ? null : (float) $row->gpax,
+                'plan_status' => $this->planStatusOf($assessment),
+                'latest_grade_term' => $this->history->latestTermOf((int) $row->id),
+                'over_duration' => $this->isOverDuration($row),
+                ...($departmentId === null ? [] : ['advisor_name' => $row->advisor_name]),
+                ...AdvisorHistoryService::pendingDetails($assessment === null ? null : $assessment['confirmed']),
+                'unassessed_courses' => $assessment['unassessed'] ?? [],
+            ];
+        }
+        usort($students, fn (array $a, array $b): int => strcmp($a['student_code'], $b['student_code']));
+
+        return $students;
+    }
+
+    /**
+     * Why an off plan student should be contacted before the others. A GPAX of
+     * 0.00 counts only when something was graded: otherwise it just means that
+     * there is no result yet.
+     *
+     * @return list<'low_gpax'|'over_duration'>
+     */
+    private function followUpReasons(object $row, bool $overDuration): array
+    {
+        $lowGpax = $row->gpax !== null && (float) $row->gpax < self::FOLLOW_UP_GPAX
+            && ((float) $row->gpax > 0 || $this->history->hasGradedCredit((int) $row->id));
+
+        return [...($lowGpax ? ['low_gpax'] : []), ...($overDuration ? ['over_duration'] : [])];
+    }
+
+    /** Past the last study year of the study plan. Never true when either is unknown. */
+    private function isOverDuration(object $row): bool
+    {
+        $planYears = $this->history->planYears((int) $row->study_plan_id, (string) $row->student_code);
+
+        return $planYears !== null && $row->study_year !== null && (int) $row->study_year > $planYears;
     }
 
     private function planStatusOf(?array $pending): string
