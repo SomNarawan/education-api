@@ -123,6 +123,7 @@ Route::prefix('students')->group(function (): void {
 
     Route::prefix('department-dashboard')->controller(DepartmentDashboardController::class)->group(function (): void {
         Route::get('/', 'overview');
+        Route::get('/options', 'options');
         Route::get('/gpax/{range}', 'gpaxStudents')
             ->whereIn('range', [AdvisorSummaryService::RANGE_HIGH, AdvisorSummaryService::RANGE_GOOD, AdvisorSummaryService::RANGE_WARNING, AdvisorSummaryService::RANGE_RISK, AdvisorSummaryService::NO_GPAX]);
         Route::get('/history', 'history');

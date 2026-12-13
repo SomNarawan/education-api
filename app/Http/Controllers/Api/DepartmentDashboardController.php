@@ -5,9 +5,10 @@ namespace App\Http\Controllers\Api;
 use App\Auth\AuthContext;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\AdvisorSummary\ShowAdvisorSummaryRequest;
+use App\Http\Requests\AdvisorSummary\ShowDepartmentDashboardRequest;
 use App\Services\Students\AdvisorHistoryService;
 use App\Services\Students\AdvisorSummaryService;
+use App\Services\Students\DepartmentCurriculumService;
 use Illuminate\Http\JsonResponse;
 
 class DepartmentDashboardController extends Controller
@@ -15,38 +16,49 @@ class DepartmentDashboardController extends Controller
     public function __construct(
         private readonly AdvisorSummaryService $summary,
         private readonly AdvisorHistoryService $history,
+        private readonly DepartmentCurriculumService $curricula,
     ) {}
 
-    public function overview(ShowAdvisorSummaryRequest $request): JsonResponse
+    public function options(ShowDepartmentDashboardRequest $request): JsonResponse
     {
-        [$departmentId, $teacherId] = $this->scope($request);
+        [$departmentId] = $this->scope($request);
 
         return ApiResponse::success([
-            ...$this->summary->overview($teacherId, $departmentId),
+            'calendars' => $this->curricula->calendarTerms(),
+            'curricula' => $this->curricula->curricula($departmentId),
+        ]);
+    }
+
+    public function overview(ShowDepartmentDashboardRequest $request): JsonResponse
+    {
+        [$departmentId, $teacherId, $curriculumIds] = $this->scope($request);
+
+        return ApiResponse::success([
+            ...$this->summary->overview($teacherId, $departmentId, $curriculumIds, $this->pastTerm($request)),
             'advisors' => $this->summary->advisors($departmentId),
         ]);
     }
 
-    public function history(ShowAdvisorSummaryRequest $request): JsonResponse
+    public function history(ShowDepartmentDashboardRequest $request): JsonResponse
     {
-        [$departmentId, $teacherId] = $this->scope($request);
+        [$departmentId, $teacherId, $curriculumIds] = $this->scope($request);
 
         return ApiResponse::success($this->history->summarize(
-            $this->summary->studentRows($teacherId, $departmentId), includeAdvisorTrends: $teacherId === null,
+            $this->summary->studentRows($teacherId, $departmentId, $curriculumIds), includeAdvisorTrends: $teacherId === null,
         ));
     }
 
-    public function gpaxStudents(ShowAdvisorSummaryRequest $request, string $range): JsonResponse
+    public function gpaxStudents(ShowDepartmentDashboardRequest $request, string $range): JsonResponse
     {
-        [$departmentId, $teacherId] = $this->scope($request);
+        [$departmentId, $teacherId, $curriculumIds] = $this->scope($request);
 
-        return ApiResponse::success(['students' => $this->summary->gpaxStudents($teacherId, $range, $departmentId)]);
+        return ApiResponse::success(['students' => $this->summary->gpaxStudents($teacherId, $range, $departmentId, $curriculumIds, $this->pastTerm($request))]);
     }
 
-    public function termStudents(ShowAdvisorSummaryRequest $request, int $academicYear, int $semester): JsonResponse
+    public function termStudents(ShowDepartmentDashboardRequest $request, int $academicYear, int $semester): JsonResponse
     {
-        [$departmentId, $teacherId] = $this->scope($request);
-        $rows = $this->summary->studentRows($teacherId, $departmentId);
+        [$departmentId, $teacherId, $curriculumIds] = $this->scope($request);
+        $rows = $this->summary->studentRows($teacherId, $departmentId, $curriculumIds);
         $advisors = $rows->pluck('advisor_name', 'id');
 
         return ApiResponse::success(['students' => array_map(
@@ -55,20 +67,32 @@ class DepartmentDashboardController extends Controller
         )]);
     }
 
-    public function missingTermStudents(ShowAdvisorSummaryRequest $request, int $academicYear, int $semester): JsonResponse
+    public function missingTermStudents(ShowDepartmentDashboardRequest $request, int $academicYear, int $semester): JsonResponse
     {
-        [$departmentId, $teacherId] = $this->scope($request);
+        [$departmentId, $teacherId, $curriculumIds] = $this->scope($request);
 
-        return ApiResponse::success(['students' => $this->summary->studentsWithoutResult($teacherId, $academicYear, $semester, $departmentId)]);
+        return ApiResponse::success(['students' => $this->summary->studentsWithoutResult($teacherId, $academicYear, $semester, $departmentId, $curriculumIds)]);
     }
 
-    /** @return array{int, string|null} */
-    private function scope(ShowAdvisorSummaryRequest $request): array
+    /** @return array{int, int}|null */
+    private function pastTerm(ShowDepartmentDashboardRequest $request): ?array
+    {
+        $year = $request->validated('academic_year');
+
+        return $year === null ? null : [(int) $year, (int) $request->validated('semester')];
+    }
+
+    /** @return array{int, string|null, list<int>|null} */
+    private function scope(ShowDepartmentDashboardRequest $request): array
     {
         $auth = AuthContext::fromRequest($request);
         abort_unless($auth->isTeacher() && $auth->nontriId !== null && ($auth->departmentId ?? 0) > 0
             && in_array('department_head', $auth->roles, true), 403, 'บัญชีนี้ไม่มีสิทธิ์ดูภาพรวมภาควิชา');
 
-        return [$auth->departmentId, $request->validated('teacher_id')];
+        $curriculumId = $request->validated('curriculum_id');
+
+        return [$auth->departmentId, $request->validated('teacher_id'), $this->curricula->selectedIds(
+            $auth->departmentId, $request->validated('calendar'), $curriculumId === null ? null : (int) $curriculumId,
+        )];
     }
 }

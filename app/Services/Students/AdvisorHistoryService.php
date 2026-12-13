@@ -135,7 +135,7 @@ class AdvisorHistoryService
 
     private function cacheKey(Collection $students, bool $includeAdvisorTrends): string
     {
-        return 'advisor-history:v7:'.hash('sha256', $students->toJson()).($includeAdvisorTrends ? ':department-trends' : '');
+        return 'advisor-history:v8:'.hash('sha256', $students->toJson()).($includeAdvisorTrends ? ':department-trends' : '');
     }
 
     private function store(Collection $students, string $key, bool $includeAdvisorTrends): array
@@ -180,16 +180,12 @@ class AdvisorHistoryService
             return [];
         }
 
-        $latestYear = $regularTerms[array_key_last($regularTerms)]['academic_year'];
         $advisorIds = $students->pluck('teacher_id', 'id');
         $counts = ['on_plan' => 0, 'off_plan' => 0, 'unknown' => 0, 'curriculum_unavailable' => 0];
         $trends = [];
 
         foreach ($regularTerms as $term) {
             $year = $term['academic_year'];
-            if ($year < $latestYear - 2) {
-                continue;
-            }
 
             $semester = $term['semester_order'];
             $byAdvisor = [];

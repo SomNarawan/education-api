@@ -169,8 +169,10 @@ class AdvisorSummaryTest extends TestCase
 
         $headers = $this->headersFor(['teacher', 'department_head'], 'teacher', 'fengone', 1);
         $trends = $this->getJson(self::DEPARTMENT_URL.'/history', $headers)->assertOk()->json('data.advisor_trends');
-        $this->assertSame([2022, 2023, 2024, 2024], array_column($trends, 'academic_year'));
-        $this->assertSame([1, 1, 1, 2], array_column($trends, 'semester_order'));
+        // Every year is sent; the page shows the three up to the chosen term.
+        $this->assertSame([2021, 2022, 2023, 2024, 2024], array_column($trends, 'academic_year'));
+        $this->assertSame([1, 1, 1, 1, 2], array_column($trends, 'semester_order'));
+        array_shift($trends);
         $this->assertSame(1, $trends[0]['advisors'][0]['off_plan']);
         $this->assertSame(1, $trends[1]['advisors'][0]['off_plan']);
         $latestFirstTerm = collect($trends[2]['advisors'])->keyBy('teacher_id');
@@ -648,7 +650,9 @@ class AdvisorSummaryTest extends TestCase
             ->assertOk()
             ->json('data');
 
-        $this->assertSame(['gpax_zero' => 1, 'gpax_missing' => 1], $data['data_quality']);
+        $this->assertSame(1, $data['data_quality']['gpax_zero']);
+        $this->assertSame(1, $data['data_quality']['gpax_missing']);
+        $this->assertCount(2, $data['data_quality']['students']);
     }
 
     public function test_plan_status_comes_from_the_courses_of_the_plan_not_passed_yet(): void

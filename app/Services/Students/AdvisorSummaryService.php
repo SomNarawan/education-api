@@ -3,6 +3,7 @@
 namespace App\Services\Students;
 
 use App\Constants\Status;
+use App\Constants\StudySemester;
 use App\Services\Storage\LocalJsonFileStore;
 use App\Services\Storage\StudentDataPaths;
 use Illuminate\Support\Collection;
@@ -75,7 +76,7 @@ class AdvisorSummaryService
      * The non-deleted students of an advisor, with the columns the overview and
      * the history need.
      */
-    public function studentRows(?string $teacherId, ?int $departmentId = null): Collection
+    public function studentRows(?string $teacherId, ?int $departmentId = null, ?array $curriculumIds = null): Collection
     {
         $rows = $teacherId === null && $departmentId === null
             ? collect()
@@ -86,6 +87,7 @@ class AdvisorSummaryService
                 ->whereNull('students.deleted_at')
                 ->when($departmentId !== null, fn ($query) => $query->where('students.system_department_id', $departmentId))
                 ->when($teacherId !== null, fn ($query) => $query->where('students.teacher_id', $teacherId))
+                ->when($curriculumIds !== null, fn ($query) => $query->whereIn('students.curriculum_id', $curriculumIds))
                 ->get([
                     'students.id',
                     'students.student_code',
@@ -118,10 +120,22 @@ class AdvisorSummaryService
      * Everything the advisor page needs at first sight. Cheap: database rows and
      * the plan result files of the studying students only. The history of past
      * terms is served separately by AdvisorHistoryService.
+     *
+     * With a past term ($asOf: academic year and semester) only the students
+     * with results in it are counted, assessed with the grades up to it. Their
+     * advisor is today's: the history of advisors is not kept.
+     *
+     * @param  list<int>|null  $curriculumIds
+     * @param  array{int, int}|null  $asOf
      */
-    public function overview(?string $teacherId, ?int $departmentId = null): array
+    public function overview(?string $teacherId, ?int $departmentId = null, ?array $curriculumIds = null, ?array $asOf = null): array
     {
-        $rows = $this->studentRows($teacherId, $departmentId);
+        $rows = $this->studentRows($teacherId, $departmentId, $curriculumIds);
+        $atTerm = null;
+        if ($asOf !== null) {
+            $atTerm = collect($this->history->termStudents($rows, $asOf[0], $asOf[1], includeAdvisorTrends: $departmentId !== null && $teacherId === null))->keyBy('id');
+            $rows = $rows->filter(fn (object $row): bool => $atTerm->has((int) $row->id))->values();
+        }
 
         $totals = ['all' => 0, 'studying' => 0, 'graduated' => 0, 'retired' => 0, 'other' => 0];
         $studyingGpax = $this->emptyRanges();
@@ -131,6 +145,7 @@ class AdvisorSummaryService
         $byEntryYear = [];
         $gpaxZero = 0;
         $gpaxMissing = 0;
+        $gpaxIssueStudents = [];
         $offPlanStudents = [];
         $unitReviewStudents = [];
         $overDuration = 0;
@@ -139,7 +154,13 @@ class AdvisorSummaryService
         $showAdvisorBreakdown = $departmentId !== null && $teacherId === null;
 
         foreach ($rows as $row) {
-            $kind = $this->statusKind((string) $row->status_name);
+            $then = $atTerm?->get((int) $row->id);
+            if ($then !== null) {
+                // The figures of that term replace today's; the row is not saved.
+                $row->gpax = $then['gpax'];
+                $row->study_year = $then['term_study_year'];
+            }
+            $kind = $then !== null ? 'studying' : $this->statusKind((string) $row->status_name);
             $year = (int) $row->entry_year;
 
             $byEntryYear[$year] ??= [
@@ -171,9 +192,11 @@ class AdvisorSummaryService
             $advisorId = $showAdvisorBreakdown ? (string) ($row->teacher_id ?? '') : '';
             $assessment = null;
             if ($kind === 'studying') {
-                $assessment = $this->pendingCoursesOf((int) $row->id, (string) $row->student_code, (int) $row->study_plan_id);
-                $student = [...$student, 'plan_status' => $this->planStatusOf($assessment),
-                    'latest_grade_term' => $this->history->latestTermOf((int) $row->id),
+                $assessment = $then !== null
+                    ? ['confirmed' => $then['pending_courses'] ?? [], 'unassessed' => $then['unassessed_courses']]
+                    : $this->pendingCoursesOf((int) $row->id, (string) $row->student_code, (int) $row->study_plan_id);
+                $student = [...$student, 'plan_status' => $then['plan_status'] ?? $this->planStatusOf($assessment),
+                    'latest_grade_term' => $asOf !== null ? $this->termOf(...$asOf) : $this->history->latestTermOf((int) $row->id),
                     'over_duration' => $this->isOverDuration($row)];
                 $overDuration += (int) $student['over_duration'];
             }
@@ -193,6 +216,9 @@ class AdvisorSummaryService
                 $gpaxMissing++;
             } elseif ((float) $row->gpax === 0.0) {
                 $gpaxZero++;
+            }
+            if ($range === self::NO_GPAX || (float) $row->gpax === 0.0) {
+                $gpaxIssueStudents[] = $departmentId === null ? $student : [...$student, 'advisor_name' => $row->advisor_name];
             }
 
             if ($kind === 'studying') {
@@ -265,6 +291,7 @@ class AdvisorSummaryService
             'data_quality' => [
                 'gpax_zero' => $gpaxZero,
                 'gpax_missing' => $gpaxMissing,
+                'students' => $gpaxIssueStudents,
             ],
             'blocks' => $this->pendingBlocks($planStatus, $usingImport),
             ...($showAdvisorBreakdown ? ['advisor_breakdown' => array_values($advisorsByPlan)] : []),
@@ -295,10 +322,19 @@ class AdvisorSummaryService
         return [self::PLAN_ON => 0, self::PLAN_OFF => 0, self::PLAN_UNKNOWN => 0];
     }
 
-    public function gpaxStudents(?string $teacherId, string $range, ?int $departmentId = null): array
+    public function gpaxStudents(?string $teacherId, string $range, ?int $departmentId = null, ?array $curriculumIds = null, ?array $asOf = null): array
     {
+        if ($asOf !== null) {
+            $roster = array_column($this->overview($teacherId, $departmentId, $curriculumIds, $asOf)['by_entry_year'], 'students');
+
+            return array_values(array_filter(
+                array_merge([], ...$roster),
+                fn (array $student): bool => $this->rangeOf($student['current_gpax']) === $range,
+            ));
+        }
+
         $students = [];
-        foreach ($this->studentRows($teacherId, $departmentId) as $row) {
+        foreach ($this->studentRows($teacherId, $departmentId, $curriculumIds) as $row) {
             if ($row->status_name !== Status::STUDYING || $this->rangeOf($row->gpax) !== $range) {
                 continue;
             }
@@ -326,14 +362,14 @@ class AdvisorSummaryService
      * their grades go and what was outstanding at their latest assessment.
      * It only says what this system holds, not why a result is missing.
      */
-    public function studentsWithoutResult(?string $teacherId, int $academicYear, int $semester, ?int $departmentId = null): array
+    public function studentsWithoutResult(?string $teacherId, int $academicYear, int $semester, ?int $departmentId = null, ?array $curriculumIds = null): array
     {
         if (! AdvisorHistoryService::isRegularTerm($semester)) {
             return [];
         }
 
         $students = [];
-        foreach ($this->studentRows($teacherId, $departmentId) as $row) {
+        foreach ($this->studentRows($teacherId, $departmentId, $curriculumIds) as $row) {
             if (! AdvisorHistoryService::expectsResult($row, $academicYear)
                 || $this->history->hasResultIn((int) $row->id, $academicYear, $semester)) {
                 continue;
@@ -372,6 +408,13 @@ class AdvisorSummaryService
             && ((float) $row->gpax > 0 || $this->history->hasGradedCredit((int) $row->id));
 
         return [...($lowGpax ? ['low_gpax'] : []), ...($overDuration ? ['over_duration'] : [])];
+    }
+
+    /** @return array{academic_year: int, semester_order: int, term_label: string} */
+    private function termOf(int $academicYear, int $semester): array
+    {
+        return ['academic_year' => $academicYear, 'semester_order' => $semester,
+            'term_label' => ($academicYear + 543).' '.StudySemester::nameTh($semester)];
     }
 
     /** Past the last study year of the study plan. Never true when either is unknown. */

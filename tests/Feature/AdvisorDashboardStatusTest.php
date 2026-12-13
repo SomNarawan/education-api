@@ -179,6 +179,28 @@ class AdvisorDashboardStatusTest extends TestCase
         $this->getJson($url, $this->headers(['teacher']))->assertForbidden();
     }
 
+    public function test_data_quality_lists_the_students_behind_the_gpax_warning(): void
+    {
+        // A studying and a graduated student at 0.00, one without a GPAX, and a retired one who is not counted.
+        $this->student('2001', entryYear: 2023, studyYear: 1, gpax: 0.00);
+        $this->student('2002', entryYear: 2021, studyYear: 4, statusId: 2, gpax: 0.00);
+        $this->student('2003', entryYear: 2021, studyYear: 3, statusId: 3, gpax: 0.00);
+        DB::table('students')->where('student_code', '1003')->update(['gpax' => null]);
+
+        $quality = $this->getData(self::ADVISOR_URL)['data_quality'];
+        $listed = array_column($quality['students'], null, 'student_code');
+
+        $this->assertSame(2, $quality['gpax_zero']);
+        $this->assertSame(1, $quality['gpax_missing']);
+        $this->assertEqualsCanonicalizing(['1003', '2001', '2002'], array_column($quality['students'], 'student_code'));
+        $this->assertSame('graduated', $listed['2002']['status']);
+        $this->assertNull($listed['1003']['current_gpax']);
+        $this->assertArrayNotHasKey('advisor_name', $listed['2001']);
+
+        $department = $this->getData(self::DEPARTMENT_URL, ['teacher', 'department_head'])['data_quality']['students'];
+        $this->assertSame('อาจารย์หนึ่ง', array_column($department, 'advisor_name', 'student_code')['2001']);
+    }
+
     private function student(string $code, int $entryYear, int $studyYear, int $statusId = 1, float $gpax = 3.00): void
     {
         $this->ids[$code] = $this->insertStudent([
