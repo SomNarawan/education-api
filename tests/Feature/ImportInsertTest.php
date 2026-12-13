@@ -14,6 +14,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shuchkin\SimpleXLSX;
 use Shuchkin\SimpleXLSXGen;
 use Tests\Concerns\BuildsSchoolRecords;
@@ -61,6 +62,15 @@ class ImportInsertTest extends TestCase
         $cmis = $this->mock(CmisApi::class);
         $cmis->shouldReceive('getCurriculumPersonnel')->andReturn([
             ['external_id' => 'T001', 'full_name' => 'อ.ใจดี มีเมตตา', 'roles' => ['curriculum_instructor']],
+        ]);
+        // What the import form's drop-downs offer: curriculum 4 with its active plan 3.
+        $cmis->shouldReceive('getCurriculums')->andReturn([
+            ['id' => 4, 'code' => 'CUR-4', 'status' => 'published', 'is_international' => false],
+            ['id' => 5, 'code' => 'CUR-5', 'status' => 'draft', 'is_international' => false],
+        ]);
+        $cmis->shouldReceive('getCurriculumPlans')->with(4)->andReturn([
+            ['id' => 3, 'name_th' => 'แผนปกติ', 'name_en' => 'Regular', 'status' => 'activate'],
+            ['id' => 8, 'name_th' => 'แผนเก่า', 'name_en' => null, 'status' => 'deactivate'],
         ]);
 
         $plan = json_decode(file_get_contents(self::PLAN), true);
@@ -245,6 +255,45 @@ class ImportInsertTest extends TestCase
             ->assertJsonPath('errors.file.0', __('errors.import.student_header_invalid'));
     }
 
+    public function test_student_import_saves_the_curriculum_and_plan_from_cmis_not_from_the_request(): void
+    {
+        $this->importStudents([$this->studentRow(['6700000001'])], fields: [
+            'curriculum_code' => 'FORGED',
+            'study_plan_name_th' => 'FORGED',
+            'is_international' => 1,
+        ])->assertOk();
+
+        $this->assertDatabaseHas('students', [
+            'student_code' => '6700000001',
+            'curriculum_code' => 'CUR-4',
+            'study_plan_name_th' => 'แผนปกติ',
+            'is_international' => 0,
+        ]);
+        $this->assertDatabaseHas('imports', ['curriculum_code' => 'CUR-4', 'curriculum_plan_name_th' => 'แผนปกติ']);
+    }
+
+    #[DataProvider('unavailableSelections')]
+    public function test_a_selection_the_drop_downs_do_not_offer_is_rejected_without_recording_anything(array $fields, string $field): void
+    {
+        $this->importStudents([$this->studentRow(['6700000001'])], fields: $fields)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors($field);
+
+        $this->assertDatabaseCount('imports', 0);
+        $this->assertDatabaseCount('students', 0);
+    }
+
+    public static function unavailableSelections(): array
+    {
+        return [
+            'unknown curriculum' => [['curriculum_id' => 77], 'curriculum_id'],
+            'draft curriculum' => [['curriculum_id' => 5], 'curriculum_id'],
+            'plan of another curriculum' => [['study_plan_id' => 99], 'study_plan_id'],
+            'deactivated plan' => [['study_plan_id' => 8], 'study_plan_id'],
+            'unknown department' => [['system_department_id' => 999], 'system_department_id'],
+        ];
+    }
+
     public function test_teacher_cannot_import_students(): void
     {
         $this->importStudents([$this->studentRow(['6700000001'])], ['role' => ['teacher'], 'nontri_id' => 't', 'faculty_id' => 1])
@@ -381,17 +430,15 @@ class ImportInsertTest extends TestCase
         return [
             'system_department_id' => 10,
             'curriculum_id' => 4,
-            'curriculum_code' => 'CUR-4',
             'study_plan_id' => 3,
-            'study_plan_name_th' => 'แผนปกติ',
-            'is_international' => 0,
         ];
     }
 
     /**
      * @param  ?callable(array): array  $headers  changes the two header rows taken from the template
+     * @param  array<string, mixed>  $fields  form fields that replace or add to studentImportFields()
      */
-    private function importStudents(array $rows, array $claims = [], ?callable $headers = null): TestResponse
+    private function importStudents(array $rows, array $claims = [], ?callable $headers = null, array $fields = []): TestResponse
     {
         // Start from the real template so the headers match what users fill in.
         $template = $this->withToken($this->token())
@@ -409,6 +456,7 @@ class ImportInsertTest extends TestCase
 
         return $this->withToken($this->token($claims))->post('/api/students/import', [
             ...$this->studentImportFields(),
+            ...$fields,
             'file' => new UploadedFile($path, 'students.xlsx', null, null, true),
         ], ['Accept' => 'application/json']);
     }

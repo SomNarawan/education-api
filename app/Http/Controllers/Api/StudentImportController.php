@@ -25,10 +25,7 @@ class StudentImportController extends Controller
             $request->file('file'),
             (int) $validated['system_department_id'],
             (int) $validated['curriculum_id'],
-            $validated['curriculum_code'],
             (int) $validated['study_plan_id'],
-            $validated['study_plan_name_th'],
-            (bool) $validated['is_international'],
             $auth->actorOr('unknown'),
         );
 

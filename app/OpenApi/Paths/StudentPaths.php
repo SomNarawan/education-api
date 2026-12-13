@@ -57,14 +57,11 @@ use OpenApi\Spec as OA;
     tags: ['Student Imports'],
     requestBody: new OA\RequestBody(required: true, content: new OA\MediaType(
         mediaType: 'multipart/form-data',
-        schema: new OA\Schema(type: OA\Type::Object, required: ['file', 'system_department_id', 'curriculum_id', 'curriculum_code', 'is_international', 'study_plan_id', 'study_plan_name_th'], properties: [
+        schema: new OA\Schema(type: OA\Type::Object, required: ['file', 'system_department_id', 'curriculum_id', 'study_plan_id'], properties: [
             new OA\Property(property: 'file', schema: new OA\Schema(type: OA\Type::String, format: 'binary')),
             new OA\Property(property: 'system_department_id', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
             new OA\Property(property: 'curriculum_id', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
-            new OA\Property(property: 'curriculum_code', schema: new OA\Schema(type: OA\Type::String, maxLength: 255)),
-            new OA\Property(property: 'is_international', schema: new OA\Schema(type: OA\Type::Boolean)),
             new OA\Property(property: 'study_plan_id', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
-            new OA\Property(property: 'study_plan_name_th', schema: new OA\Schema(type: OA\Type::String, maxLength: 255)),
         ]),
     )),
     errors: [401, 403, 422, 500],

@@ -11,6 +11,7 @@ use App\Services\Students\Import\StudentImportReader;
 use App\Services\Students\Import\StudentImportReferences;
 use App\Services\Students\Import\StudentImportResultWriter;
 use App\Services\Students\Import\StudentImportRowMapper;
+use App\Services\Students\Import\StudentImportSelection;
 use App\Services\Students\Import\StudentImportTemplate;
 use App\Services\StudyPlans\StudentStudyPlanService;
 use Illuminate\Http\UploadedFile;
@@ -34,6 +35,7 @@ class StudentImportService
         private readonly StudentImportReferences $references,
         private readonly StudentImportRowMapper $rowMapper,
         private readonly StudentImportResultWriter $resultWriter,
+        private readonly StudentImportSelection $selection,
     ) {}
 
     /**
@@ -51,10 +53,7 @@ class StudentImportService
         UploadedFile $file,
         int $systemDepartmentId,
         int $curriculumId,
-        string $curriculumCode,
         int $studyPlanId,
-        string $studyPlanNameTh,
-        bool $isInternational,
         string $importedBy,
     ): array {
         $importType = ImportType::query()
@@ -68,8 +67,13 @@ class StudentImportService
             ]);
         }
 
-        $curriculumCode = mb_substr(trim($curriculumCode), 0, 255);
-        $studyPlanNameTh = mb_substr(trim($studyPlanNameTh), 0, 255);
+        // A curriculum or plan the drop-downs no longer offer is a form error,
+        // reported before anything is recorded.
+        [
+            'curriculum_code' => $curriculumCode,
+            'study_plan_name_th' => $studyPlanNameTh,
+            'is_international' => $isInternational,
+        ] = $this->selection->resolve($curriculumId, $studyPlanId);
 
         $import = DataImport::query()->create([
             'import_type_id' => $importType->id,
