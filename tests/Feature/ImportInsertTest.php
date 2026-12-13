@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Actions\Students\SaveStudent;
 use App\Constants\Status;
 use App\Contracts\CmisApi;
+use App\Jobs\ProcessGradeImport;
 use App\Models\DataImport;
 use App\Models\Student;
 use App\Services\Auth\JwtIssuer;
@@ -12,6 +13,7 @@ use App\Services\StudyPlans\StudentStudyPlanStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -433,6 +435,35 @@ class ImportInsertTest extends TestCase
             ->getJson("/api/students/{$id}/enrollments")
             ->assertOk()
             ->assertJsonPath('data.student_code', '6520500001');
+    }
+
+    public function test_a_grade_import_waiting_for_a_worker_is_queued_until_the_worker_starts(): void
+    {
+        $this->insertStudent(['student_code' => '6520500001', 'curriculum_id' => 4, 'study_plan_id' => 3, 'study_year' => 2, 'study_semester' => 1, 'system_department_id' => 10]);
+        Queue::fake();
+
+        $this->importGrades([
+            ['6520500001', '01417167', 'C', '1', 'A', '2565', 'ภาคต้น'],
+        ])
+            ->assertStatus(202)
+            ->assertJsonPath('data.status', Status::QUEUED);
+
+        $import = DataImport::query()->latest('id')->firstOrFail();
+        $this->assertSame(Status::QUEUED, $import->status);
+
+        // The worker picks it up later: processing starts then.
+        $this->travel(5)->minutes();
+        $job = null;
+        Queue::assertPushed(ProcessGradeImport::class, function (ProcessGradeImport $pushed) use (&$job): bool {
+            $job = $pushed;
+
+            return true;
+        });
+        app()->call([$job, 'handle']);
+
+        $import->refresh();
+        $this->assertSame(Status::COMPLETED, $import->status);
+        $this->assertSame(now()->format('Y-m-d H:i'), $import->started_at->format('Y-m-d H:i'));
     }
 
     public function test_grade_rows_that_cannot_be_imported_fail_and_the_rest_are_saved(): void

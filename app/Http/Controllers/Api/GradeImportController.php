@@ -45,7 +45,8 @@ class GradeImportController extends Controller
             'curriculum_plan_id' => null,
             'curriculum_plan_name_th' => null,
             'file_name' => $file->getClientOriginalName(),
-            'status' => Status::PROCESSING,
+            // Processing starts when a worker picks the job up.
+            'status' => Status::QUEUED,
             'imported_by' => AuthContext::fromRequest($request)->actorOr('unknown'),
             'started_at' => now(),
         ]);

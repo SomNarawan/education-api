@@ -21,7 +21,7 @@ return new class extends TableMigration
         $table->integer('total_count')->default(0);
         $table->integer('success_count')->default(0);
         $table->integer('failed_count')->default(0);
-        $table->enum('status', ['processing', 'completed', 'completed_with_errors', 'failed'])->default('processing');
+        $table->enum('status', ['queued', 'processing', 'completed', 'completed_with_errors', 'failed'])->default('processing');
         $table->text('error_message')->nullable();
         $table->string('imported_by', 150);
         $table->timestamp('started_at')->useCurrent();

@@ -40,6 +40,8 @@ class ProcessGradeImport implements ShouldQueue
         $import->update([
             'status' => Status::PROCESSING,
             'error_message' => null,
+            // When the work starts, not when the file was queued.
+            'started_at' => now(),
         ]);
 
         try {
