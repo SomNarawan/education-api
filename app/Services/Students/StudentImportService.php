@@ -108,8 +108,14 @@ class StudentImportService
         $totalRows = 0;
         $successRows = [];
         $failedRows = [];
-        register_shutdown_function(function () use ($import, &$totalRows, &$successRows, &$failedRows): void {
-            $this->recordStop($import, $totalRows, $successRows, $failedRows);
+        // A shutdown function stays registered until PHP exits. Only an import
+        // still running then was cut off: in a long-lived process (tests, a
+        // worker) it would otherwise run after the app has shut down.
+        $running = true;
+        register_shutdown_function(function () use ($import, &$running, &$totalRows, &$successRows, &$failedRows): void {
+            if ($running) {
+                $this->recordStop($import, $totalRows, $successRows, $failedRows);
+            }
         });
 
         try {
@@ -243,6 +249,11 @@ class StudentImportService
             ]);
 
             throw $exception;
+        } finally {
+            // Disarm the guard and let go of the rows it held.
+            $running = false;
+            $successRows = [];
+            $failedRows = [];
         }
     }
 
