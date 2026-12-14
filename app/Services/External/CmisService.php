@@ -77,6 +77,10 @@ class CmisService implements CmisApi
             throw new RuntimeException('Unable to connect to the CMIS service.', previous: $exception);
         }
 
+        if ($response->notFound()) {
+            throw new CmisNotFoundException('CMIS service request failed with status 404');
+        }
+
         if (! $response->successful()) {
             throw new RuntimeException('CMIS service request failed with status '.$response->status());
         }
