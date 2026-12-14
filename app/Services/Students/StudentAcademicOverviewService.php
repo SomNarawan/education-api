@@ -5,6 +5,7 @@ namespace App\Services\Students;
 use App\Constants\StudySemester;
 use App\Models\Student;
 use App\Services\Grades\Generation\EnrollmentRecordBuilder;
+use App\Services\Grades\Generation\GradeValues;
 use App\Services\Storage\LocalJsonFileStore;
 use App\Services\Storage\StudentDataPaths;
 use App\Services\StudyPlans\StudentStudyPlanStore;
@@ -310,10 +311,14 @@ class StudentAcademicOverviewService
         $rows = is_array($plan['data'] ?? null) ? $plan['data'] : [];
         // A course already taken, early or in an earlier term, is passed or
         // shows under pending courses: listing it again counts it twice.
-        $takenCodes = [];
+        // A course passed early is not due again. One failed early stays
+        // here: enrollments_not_pass lists only slots already due.
+        $passedCodes = [];
 
         foreach ($this->gradeAttempts($attemptPayload) as $attempt) {
-            $this->excludeCourseCode($takenCodes, $attempt['course_code'] ?? null);
+            if (in_array($attempt['grade_letter'] ?? null, GradeValues::PASS_GRADES, true)) {
+                $this->excludeCourseCode($passedCodes, $attempt['course_code'] ?? null);
+            }
         }
 
         $courses = [];
@@ -323,7 +328,7 @@ class StudentAcademicOverviewService
                 || ! is_numeric($row['subject_id'] ?? null)
                 || (int) ($row['plan_study_year'] ?? 0) !== $nextTerm['year']
                 || (int) ($row['plan_semester_order'] ?? 0) !== $nextTerm['semester_order']
-                || isset($takenCodes[$this->normalizeCourseCode($row['course_code'] ?? null) ?? ''])) {
+                || isset($passedCodes[$this->normalizeCourseCode($row['course_code'] ?? null) ?? ''])) {
                 continue;
             }
 

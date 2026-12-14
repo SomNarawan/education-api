@@ -75,6 +75,56 @@ class StudentAcademicOverviewTest extends TestCase
             ->assertJsonPath('data.next_term.courses.*.course_code', ['BBB202']);
     }
 
+    public function test_a_course_failed_early_stays_in_the_next_term(): void
+    {
+        // BBB202 belongs to year 2, so it is not pending yet: only the
+        // next term can offer it again.
+        $this->storeJson(StudentDataPaths::gradeAttempts($this->studentId), [
+            'grade_attempts' => [
+                $this->attempt('AAA201', 'B', 3, 3),
+                $this->attempt('BBB202', 'F', 0, 3),
+            ],
+        ]);
+
+        $this->overview()
+            ->assertOk()
+            ->assertJsonPath('data.next_term.courses.*.course_code', ['BBB202']);
+    }
+
+    public function test_without_stored_attempts_the_baseline_comes_from_the_grade_graph(): void
+    {
+        Storage::disk('local')->delete(StudentDataPaths::gradeAttempts($this->studentId));
+
+        $this->overview()
+            ->assertOk()
+            ->assertJsonPath('data.gpax', 2.9)
+            ->assertJsonPath('data.cumulative_credits', 10);
+    }
+
+    public function test_a_saved_prediction_starts_from_the_unrounded_gpax(): void
+    {
+        $this->storeJson(StudentDataPaths::gradeAttempts($this->studentId), [
+            'grade_attempts' => [$this->attempt('X101', 'A', 4, 3), $this->attempt('Y102', 'C+', 2.5, 3), $this->attempt('Z103', 'D', 1, 1)],
+        ]);
+        $token = app(JwtIssuer::class)->issue([
+            'role' => ['student'], 'current_role' => 'student', 'nontri_id' => '6600000001',
+            'iat' => time(), 'exp' => time() + 3600,
+        ]);
+
+        // (20.5 + 12) / 10. The rounded GPAX would give (2.93 * 7 + 12) / 10 = 3.251.
+        $this->withToken($token)->postJson('/api/grade-calculations', [
+            'study_year' => 2,
+            'semester' => 'ภาคต้น',
+            'semester_order' => 1,
+            'courses' => [['code' => 'BBB202', 'name' => 'BBB202', 'credits' => 3, 'source' => 'next-semester', 'grade' => 'A']],
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.current_gpax', 2.9286)
+            ->assertJsonPath('data.current_credits', 7)
+            ->assertJsonPath('data.cumulative_gpa', 3.25)
+            ->assertJsonPath('data.cumulative_credits', 10);
+    }
+
     public function test_the_gpax_baseline_is_not_rounded(): void
     {
         $data = $this->overview()->assertOk()->json('data');
