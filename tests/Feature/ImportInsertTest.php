@@ -86,6 +86,7 @@ class ImportInsertTest extends TestCase
         $store->shouldReceive('courses')->andReturn($plan);
         $store->shouldReceive('categories')->andReturn([]);
         $store->shouldReceive('refreshForGradeImport')->andReturn($plan);
+        $store->shouldReceive('hourRequirementNodeIds')->andReturn([]);
     }
 
     // ---------------------------------------------------------------- students
@@ -612,6 +613,97 @@ class ImportInsertTest extends TestCase
             'แถว 4: ปีการศึกษา 2565 ก่อนปีที่นิสิตเข้าศึกษา (2569)',
             'แถว 5: ภาคฤดูร้อน 2569 ยังไม่ถึง (ภาคการศึกษาปัจจุบันคือ ภาคปลาย 2569)',
         ], array_map(fn (array $row): string => (string) end($row), array_slice($result->rows(1), 1)));
+    }
+
+    public function test_a_grade_row_needs_a_known_registration_type(): void
+    {
+        $id = $this->insertStudent(['student_code' => '6520500001', 'curriculum_id' => 4, 'study_plan_id' => 3, 'study_year' => 2, 'study_semester' => 1, 'system_department_id' => 10]);
+
+        $this->importGrades([
+            ['6520500001', '01417167', 'c', '1', 'A', '2565', 'ภาคต้น'],
+            ['6520500001', '01420111', 'Audit', '1', 'S', '2565', 'ภาคต้น'],
+            ['6520500001', '02204171', 'Z', '1', 'B', '2565', 'ภาคต้น'],
+            ['6520500001', '01355101', '', '1', 'B', '2565', 'ภาคต้น'],
+        ])->assertStatus(202);
+
+        $import = DataImport::query()->latest('id')->firstOrFail();
+        $this->assertSame(2, $import->success_count);
+        $attempts = json_decode(Storage::disk('local')->get("data/grade_attempts/{$id}.json"), true)['grade_attempts'];
+        $this->assertEqualsCanonicalizing(['credit', 'audit'], array_column($attempts, 'enrollment_type'));
+
+        $result = SimpleXLSX::parseData(Storage::disk('local')->get($import->file_result_path));
+        $this->assertSame([
+            'แถว 4: ประเภท Z ไม่รองรับ ใช้ C (นับหน่วยกิต) หรือ A (Audit)',
+            'แถว 5: กรุณาระบุประเภท (C หรือ A)',
+        ], array_map(fn (array $row): string => (string) end($row), array_slice($result->rows(1), 1)));
+    }
+
+    public function test_rows_giving_one_course_two_grades_in_a_term_fail(): void
+    {
+        $id = $this->insertStudent(['student_code' => '6520500001', 'curriculum_id' => 4, 'study_plan_id' => 3, 'study_year' => 2, 'study_semester' => 1, 'system_department_id' => 10]);
+
+        $this->importGrades([
+            ['6520500001', '01417167', 'C', '1', 'A', '2565', 'ภาคต้น'],
+            ['6520500001', '01420111', 'C', '1', 'A', '2565', 'ภาคต้น'],
+            ['6520500001', '01420111', 'C', '1', 'C', '2565', 'ภาคต้น'],
+            // The same grade twice is stored once.
+            ['6520500001', '02204171', 'C', '1', 'B', '2565', 'ภาคต้น'],
+            ['6520500001', '02204171', 'C', '1', 'B', '2565', 'ภาคต้น'],
+        ])->assertStatus(202);
+
+        $import = DataImport::query()->latest('id')->firstOrFail();
+        $this->assertSame(Status::COMPLETED_WITH_ERRORS, $import->status);
+        $this->assertSame(3, $import->success_count);
+        $this->assertSame(2, $import->failed_count);
+        $attempts = json_decode(Storage::disk('local')->get("data/grade_attempts/{$id}.json"), true)['grade_attempts'];
+        $this->assertEqualsCanonicalizing(['01417167', '02204171'], array_column($attempts, 'course_code'));
+
+        $result = SimpleXLSX::parseData(Storage::disk('local')->get($import->file_result_path));
+        $reason = 'วิชา 01420111 ภาคต้น 2565 มีหลายแถวที่เกรดหรือประเภทไม่ตรงกัน (แถว 3, 4) กรุณาแก้ให้เหลือแถวเดียว';
+        $this->assertSame(
+            ["แถว 3: {$reason}", "แถว 4: {$reason}"],
+            array_map(fn (array $row): string => (string) end($row), array_slice($result->rows(1), 1)),
+        );
+    }
+
+    public function test_a_file_that_is_not_an_excel_workbook_fails_with_a_plain_message(): void
+    {
+        $path = Storage::disk('local')->path('grades.xlsx');
+        file_put_contents($path, "รหัสนิสิต,รหัสวิชา\n6520500001,01417167\n");
+
+        $this->withToken($this->token())->post('/api/grades/import', [
+            'curriculum_id' => 4,
+            'curriculum_name' => 'วิศวกรรมคอมพิวเตอร์',
+            'file' => new UploadedFile($path, 'grades.xlsx', null, null, true),
+        ], ['Accept' => 'application/json']);
+
+        $this->assertSame(
+            'ไม่สามารถอ่านไฟล์ได้ กรุณาใช้ไฟล์ .xlsx ที่บันทึกจาก Excel เช่นไฟล์ Template',
+            DataImport::query()->latest('id')->firstOrFail()->error_message,
+        );
+    }
+
+    public function test_the_recalculate_command_regenerates_the_grade_files(): void
+    {
+        $id = $this->insertStudent(['student_code' => '6520500001', 'curriculum_id' => 4, 'study_plan_id' => 3, 'study_year' => 2, 'study_semester' => 1, 'system_department_id' => 10]);
+        $this->importGrades([
+            ['6520500001', '01417167', 'C', '1', 'A', '2565', 'ภาคต้น'],
+        ])->assertStatus(202);
+        $disk = Storage::disk('local');
+        $path = "data/enrollments/{$id}.json";
+        $generated = $disk->get($path);
+        // A file written before the generator added a field.
+        $disk->put($path, json_encode(array_map(function (array $record): array {
+            unset($record['credit_unit']);
+
+            return $record;
+        }, json_decode($generated, true))));
+
+        $this->artisan('grades:recalculate', ['--student' => ['6520500001']])
+            ->expectsOutputToContain('คำนวณใหม่แล้ว 1 คน')
+            ->assertSuccessful();
+
+        $this->assertSame(json_decode($generated, true), json_decode($disk->get($path), true));
     }
 
     public function test_changing_the_student_code_keeps_the_imported_grades(): void

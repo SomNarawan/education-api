@@ -55,7 +55,7 @@ class StudyPlanSyncTest extends TestCase
 
     public function test_a_changed_plan_is_stored_and_its_students_are_regenerated(): void
     {
-        $this->fakeCmis($this->courses('Programming'));
+        $this->fakeCmis([$this->courses('Programming')]);
 
         $this->sync()
             ->assertOk()
@@ -78,7 +78,7 @@ class StudyPlanSyncTest extends TestCase
 
     public function test_an_unchanged_plan_leaves_the_students_alone(): void
     {
-        $this->fakeCmis($this->courses('Programming'));
+        $this->fakeCmis([$this->courses('Programming')]);
         $this->sync()->assertOk();
         $disk = Storage::disk('local');
         $disk->delete("data/enrollments/{$this->firstStudentId}.json");
@@ -94,7 +94,7 @@ class StudyPlanSyncTest extends TestCase
 
     public function test_a_course_change_on_the_next_sync_rewrites_the_students(): void
     {
-        $this->fakeCmis($this->courses('Programming'), $this->courses('Computer Programming'));
+        $this->fakeCmis([$this->courses('Programming'), $this->courses('Computer Programming')]);
         $this->sync()->assertOk();
 
         $this->sync()
@@ -104,6 +104,27 @@ class StudyPlanSyncTest extends TestCase
         $this->assertSame(
             'Computer Programming',
             json_decode(Storage::disk('local')->get("data/enrollments/{$this->secondStudentId}.json"), true)[0]['course_name'],
+        );
+    }
+
+    public function test_a_category_change_alone_rewrites_the_students(): void
+    {
+        // The course row belongs to node 1, which starts counting hours.
+        $courses = $this->courses('Training');
+        $courses[0]['data'][0]['curriculum_structure_node_id'] = 1;
+        $this->fakeCmis([$courses, $courses], [
+            ['success' => true, 'data' => [['id' => 1, 'requirement_unit' => 'credits']], 'meta' => []],
+            ['success' => true, 'data' => [['id' => 1, 'requirement_unit' => 'hours']], 'meta' => []],
+        ]);
+        $this->sync()->assertOk();
+
+        $this->sync()
+            ->assertOk()
+            ->assertJsonPath('data.updated_count', 2);
+
+        $this->assertSame(
+            'hours',
+            json_decode(Storage::disk('local')->get("data/enrollments/{$this->firstStudentId}.json"), true)[0]['credit_unit'],
         );
     }
 
@@ -135,9 +156,15 @@ class StudyPlanSyncTest extends TestCase
         ]);
     }
 
-    private function fakeCmis(array ...$coursePayloads): void
+    /**
+     * @param  list<array>  $coursePayloads  what CMIS returns on each sync in turn
+     * @param  list<array>|null  $categoryPayloads  likewise for the categories
+     */
+    private function fakeCmis(array $coursePayloads, ?array $categoryPayloads = null): void
     {
-        $this->mock(CmisApi::class, function (MockInterface $mock) use ($coursePayloads): void {
+        $categoryPayloads ??= [['success' => true, 'data' => [['id' => 1, 'code' => 'GE']], 'meta' => []]];
+
+        $this->mock(CmisApi::class, function (MockInterface $mock) use ($coursePayloads, $categoryPayloads): void {
             $mock->shouldReceive('getCurriculumPlans')
                 ->with(self::CURRICULUM_ID)
                 ->andReturn([['id' => self::PLAN_ID, 'name_th' => 'แผนสหกิจศึกษา']]);
@@ -146,7 +173,7 @@ class StudyPlanSyncTest extends TestCase
                 ->andReturn(...$coursePayloads);
             $mock->shouldReceive('getCurriculumCategories')
                 ->with(self::PLAN_ID)
-                ->andReturn(['success' => true, 'data' => [['id' => 1, 'code' => 'GE']], 'meta' => []]);
+                ->andReturn(...$categoryPayloads);
         });
     }
 

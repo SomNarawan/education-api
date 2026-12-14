@@ -269,6 +269,12 @@ docker compose exec -u www-data backend php artisan migrate --seed --force
 
 แผนการเรียนไม่ต้อง sync ก่อน การนำเข้าเกรดดึงจาก CMIS ให้เอง
 
+เมื่อ release เปลี่ยนสิ่งที่ไฟล์เกรดของนิสิตเก็บ (เช่นเพิ่ม `credit_unit` ที่บอกว่าช่องฝึกงานนับเป็นชั่วโมง) ให้สร้างไฟล์ใหม่จากเกรดที่เก็บไว้ครั้งเดียวหลัง deploy เกรดที่นำเข้าไว้ไม่เปลี่ยน:
+
+```bash
+docker compose exec -u www-data backend php artisan grades:recalculate
+```
+
 ## Authentication
 
 | Route | การยืนยันตัวตน |

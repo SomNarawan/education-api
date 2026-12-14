@@ -36,6 +36,8 @@ class GradeImportStudentRowsProcessor
         }
 
         [$pendingRows, $failedRows] = $this->withoutUnstudiedTerms($student, $pendingRows);
+        [$pendingRows, $conflictingRows] = $this->withoutConflictingRows($pendingRows);
+        $failedRows = [...$failedRows, ...$conflictingRows];
 
         while ($pendingRows !== []) {
             try {
@@ -107,6 +109,52 @@ class GradeImportStudentRowsProcessor
                 continue;
             }
 
+            $exception = new GradeImportRowException((int) $row['_source_row'], $reason);
+            $failed[] = [...$row['_source_values'], $exception->getMessage()];
+        }
+
+        return [$importable, $failed];
+    }
+
+    /**
+     * Splits off rows that give one course of one term different grades or
+     * registration types, since only one of them could be kept. Rows that
+     * repeat the same grade are kept: they store one attempt.
+     *
+     * @return array{0: array, 1: array} rows to import, failed result rows
+     */
+    private function withoutConflictingRows(array $rows): array
+    {
+        $key = fn (array $row): string => implode('|', [$row['course_code'], $row['academic_year'], $row['semester_order']]);
+        $groups = [];
+
+        foreach ($rows as $row) {
+            $groups[$key($row)][] = $row;
+        }
+
+        $importable = [];
+        $failed = [];
+
+        foreach ($rows as $row) {
+            $group = $groups[$key($row)];
+            $values = array_unique(array_map(
+                fn (array $candidate): string => $candidate['grade_letter'].'|'.$candidate['enrollment_type'],
+                $group,
+            ));
+
+            if (count($values) === 1) {
+                $importable[] = $row;
+
+                continue;
+            }
+
+            $reason = sprintf(
+                'วิชา %s %s %d มีหลายแถวที่เกรดหรือประเภทไม่ตรงกัน (แถว %s) กรุณาแก้ให้เหลือแถวเดียว',
+                $row['course_code'],
+                $row['semester'],
+                (int) $row['academic_year'] + 543,
+                implode(', ', array_column($group, '_source_row')),
+            );
             $exception = new GradeImportRowException((int) $row['_source_row'], $reason);
             $failed[] = [...$row['_source_values'], $exception->getMessage()];
         }

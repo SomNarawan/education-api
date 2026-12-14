@@ -3,6 +3,7 @@
 namespace App\Services\Students\Import;
 
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Shuchkin\SimpleXLSX;
 
@@ -44,10 +45,10 @@ class StudentImportReader
         $xlsx = SimpleXLSX::parse($file->getRealPath());
 
         if ($xlsx === false) {
+            Log::warning('Student import file could not be read as xlsx', ['error' => SimpleXLSX::parseError()]);
+
             throw ValidationException::withMessages([
-                'file' => __('errors.import.student_file_unreadable', [
-                    'error' => SimpleXLSX::parseError(),
-                ]),
+                'file' => __('errors.import.student_file_unreadable'),
             ]);
         }
 

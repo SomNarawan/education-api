@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Services\Auth\JwtIssuer;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -14,6 +15,8 @@ class RoleAuthorizationTest extends TestCase
         parent::setUp();
 
         Http::fake();
+        // Routes such as the grade template write files; keep them off the real disk.
+        Storage::fake('local');
 
         config([
             'jwt.secret' => 'test-jwt-secret',

@@ -27,6 +27,42 @@ class StudentStudyPlanStore
         return $this->withLock($studyPlanId, fn (string $directory) => $this->jsonFiles->read("{$directory}/courses.json"));
     }
 
+    /**
+     * Ids of the plan's curriculum structure nodes whose requirement is
+     * counted in hours (such as the training hours) rather than credits.
+     * Reads the stored categories only and never calls CMIS.
+     *
+     * @return list<int>
+     */
+    public function hourRequirementNodeIds(int $studyPlanId): array
+    {
+        if ($studyPlanId < 1) {
+            return [];
+        }
+
+        $categories = $this->withLock(
+            $studyPlanId,
+            fn (string $directory) => $this->jsonFiles->read("{$directory}/categories.json"),
+        );
+        $ids = [];
+        $collect = function (array $nodes) use (&$collect, &$ids): void {
+            foreach ($nodes as $node) {
+                if (! is_array($node)) {
+                    continue;
+                }
+
+                if (($node['requirement_unit'] ?? null) === 'hours' && isset($node['id'])) {
+                    $ids[] = (int) $node['id'];
+                }
+
+                $collect(is_array($node['children'] ?? null) ? $node['children'] : []);
+            }
+        };
+        $collect(is_array($categories['data'] ?? null) ? $categories['data'] : []);
+
+        return $ids;
+    }
+
     public function courses(int $studyPlanId, bool $refresh = false): array
     {
         return $this->remember($studyPlanId, 'courses', $refresh, fn () => $this->fetchCourses($studyPlanId));

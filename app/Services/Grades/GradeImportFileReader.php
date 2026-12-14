@@ -3,6 +3,7 @@
 namespace App\Services\Grades;
 
 use App\Constants\StudySemester;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Shuchkin\SimpleXLSX;
 
@@ -87,7 +88,9 @@ class GradeImportFileReader
         $xlsx = SimpleXLSX::parse($path);
 
         if ($xlsx === false) {
-            throw new RuntimeException('ไม่สามารถอ่านไฟล์ Excel ได้: '.SimpleXLSX::parseError());
+            Log::warning('Grade import file could not be read as xlsx', ['error' => SimpleXLSX::parseError()]);
+
+            throw new RuntimeException(__('errors.import.file_unreadable'));
         }
 
         return $xlsx->rows(0);
@@ -188,7 +191,7 @@ class GradeImportFileReader
         return [
             'student_code' => str_pad($studentCode, 10, '0', STR_PAD_LEFT),
             'course_code' => str_pad($courseCode, 8, '0', STR_PAD_LEFT),
-            'enrollment_type' => $this->enrollmentType($value('registration_type')),
+            'enrollment_type' => $this->enrollmentType($value('registration_type'), $rowNumber),
             'section' => $value('section'),
             'grade_letter' => $grade,
             'grade_point' => self::GRADE_POINTS[$grade] ?? null,
@@ -237,9 +240,21 @@ class GradeImportFileReader
         throw new RuntimeException("แถว {$rowNumber}: ปีการศึกษาไม่ถูกต้อง");
     }
 
-    private function enrollmentType(string $value): string
+    /**
+     * C counts toward credits and GPA, A is audit. Anything else is refused:
+     * a mistyped audit row would otherwise count toward GPA.
+     */
+    private function enrollmentType(string $value, int $rowNumber): string
     {
-        return in_array(strtoupper(trim($value)), ['A', 'AUDIT'], true) ? 'audit' : 'credit';
+        return match (strtoupper(trim($value))) {
+            'C', 'CREDIT' => 'credit',
+            'A', 'AUDIT' => 'audit',
+            default => throw new RuntimeException(
+                $value === ''
+                    ? "แถว {$rowNumber}: กรุณาระบุประเภท (C หรือ A)"
+                    : "แถว {$rowNumber}: ประเภท {$value} ไม่รองรับ ใช้ C (นับหน่วยกิต) หรือ A (Audit)",
+            ),
+        };
     }
 
     private function normalizeHeader(mixed $value): string

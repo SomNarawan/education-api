@@ -11,6 +11,7 @@ use App\Services\Grades\Generation\PlanSlots;
 use App\Services\Grades\Generation\StudyYearResolver;
 use App\Services\Storage\LocalJsonFileStore;
 use App\Services\Storage\StudentDataPaths;
+use App\Services\StudyPlans\StudentStudyPlanStore;
 use App\Services\StudyPlans\StudyPlanPayload;
 use Closure;
 use Illuminate\Support\Facades\Cache;
@@ -34,6 +35,7 @@ class StudentGradeJsonGenerator
         private readonly CourseAllocator $allocator,
         private readonly EnrollmentRecordBuilder $records,
         private readonly GradeGraphBuilder $graphs,
+        private readonly StudentStudyPlanStore $studyPlans,
     ) {}
 
     // Each entry point reads, merges and rewrites several files of one
@@ -51,8 +53,7 @@ class StudentGradeJsonGenerator
         ?int $importId = null,
     ): void {
         $this->locked($studentId, function () use ($studentId, $newAttempts, $planResponse, $studyPlanId, $importId): void {
-            [$planRows, $totalCredits] = $this->studyPlanPayload
-                ->coursesAndTotalCredits($planResponse, $studyPlanId);
+            [$planRows, $totalCredits] = $this->planRows($planResponse, $studyPlanId);
             $newAttempts = PlanSlots::withPlanCredits($newAttempts, $planRows);
             $attempts = $this->attemptStore->merge($studentId, $newAttempts);
             $attempts = PlanSlots::withPlanCredits($attempts, $planRows, true);
@@ -73,8 +74,7 @@ class StudentGradeJsonGenerator
                 return false;
             }
 
-            [$planRows, $totalCredits] = $this->studyPlanPayload
-                ->coursesAndTotalCredits($planResponse, $studyPlanId);
+            [$planRows, $totalCredits] = $this->planRows($planResponse, $studyPlanId);
             $attempts = PlanSlots::withPlanCredits($attempts, $planRows, true);
             $this->writeGeneratedData($studentId, $attempts, $planRows, $totalCredits);
 
@@ -89,8 +89,7 @@ class StudentGradeJsonGenerator
     public function initializeEnrollments(int $studentId, array $planResponse, int $studyPlanId): void
     {
         $this->locked($studentId, function () use ($studentId, $planResponse, $studyPlanId): void {
-            [$planRows] = $this->studyPlanPayload
-                ->coursesAndTotalCredits($planResponse, $studyPlanId);
+            [$planRows] = $this->planRows($planResponse, $studyPlanId);
             $enrollments = $this->records->enrollments(PlanSlots::fromPlanRows($planRows), [], []);
 
             $this->jsonFiles->write(
@@ -164,8 +163,7 @@ class StudentGradeJsonGenerator
                 return 0;
             }
 
-            [$planRows, $totalCredits] = $this->studyPlanPayload
-                ->coursesAndTotalCredits($planResponse, $studyPlanId);
+            [$planRows, $totalCredits] = $this->planRows($planResponse, $studyPlanId);
             $attempts = PlanSlots::withPlanCredits($attempts, $planRows, true);
             $attempts = $this->studyYears->withStudyYears($studentId, $attempts, $planRows);
             $remainingAttempts = array_values(array_filter(
@@ -200,6 +198,27 @@ class StudentGradeJsonGenerator
     private function locked(int $studentId, Closure $callback): mixed
     {
         return Cache::lock(StudentDataPaths::lockName($studentId), 120)->block(60, $callback);
+    }
+
+    /**
+     * The plan's rows and total credits. A row of a requirement counted in
+     * hours carries credit_unit "hours", so its value is not read as credits.
+     *
+     * @return array{0: array<int, array>, 1: float}
+     */
+    private function planRows(array $planResponse, int $studyPlanId): array
+    {
+        [$planRows, $totalCredits] = $this->studyPlanPayload->coursesAndTotalCredits($planResponse, $studyPlanId);
+        $hourNodeIds = $this->studyPlans->hourRequirementNodeIds($studyPlanId);
+
+        $planRows = array_map(fn (array $row): array => [
+            ...$row,
+            'credit_unit' => in_array((int) ($row['curriculum_structure_node_id'] ?? 0), $hourNodeIds, true)
+                ? 'hours'
+                : 'credits',
+        ], $planRows);
+
+        return [$planRows, $totalCredits];
     }
 
     private function writeGeneratedData(

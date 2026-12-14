@@ -211,7 +211,11 @@ class StudentAcademicOverviewService
             'course_category' => $this->nullableString($row['course_category'] ?? null),
             'course_sub_category' => $this->nullableString($row['course_sub_category'] ?? null),
             'course_group' => $this->nullableString($row['course_group'] ?? null),
-        ], array_values(array_filter($rows, 'is_array')));
+        ], array_values(array_filter(
+            $rows,
+            // A requirement counted in hours (training) is not a course to grade.
+            fn (mixed $row): bool => is_array($row) && ($row['credit_unit'] ?? 'credits') !== 'hours',
+        )));
     }
 
     private function predictionTerm(

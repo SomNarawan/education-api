@@ -55,7 +55,9 @@ class StudyPlanSyncService
                 'โครงสร้างหลักสูตร: '.($result['categories_changed'] ? 'มีการเปลี่ยนแปลง' : 'เป็นปัจจุบันแล้ว'),
             ];
 
-            if (! $result['courses_changed']) {
+            // The categories say which requirements count hours, which the
+            // generated grade files carry, so a change there regenerates too.
+            if (! $result['courses_changed'] && ! $result['categories_changed']) {
                 $lines[] = 'ไม่ต้องอัปเดตข้อมูลนิสิต';
 
                 return $sync->markAsCompleted(0, 0, 0, 0, $actor, Status::SUCCESS, implode("\n", $lines));

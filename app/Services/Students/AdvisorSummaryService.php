@@ -166,7 +166,7 @@ class AdvisorSummaryService
                 if ($plan === self::PLAN_OFF) {
                     $offPlanStudents[] = [...$student, 'plan_status' => self::PLAN_OFF,
                         'pending_count' => count($pending),
-                        'pending_credits' => array_sum(array_map(fn (array $course): float => ($course['enrollment_type'] ?? 'credit') === 'credit' ? (float) ($course['credit'] ?? 0) : 0, $pending)),
+                        'pending_credits' => self::pendingCredits($pending),
                         'pending_courses' => $pending];
                 }
             } else {
@@ -253,8 +253,25 @@ class AdvisorSummaryService
             }
             $grades = array_map('trim', explode(',', strtoupper((string) ($course['grade_letter'] ?? ''))));
 
-            return ! in_array(end($grades), ['A', 'B+', 'B', 'C+', 'C', 'D+', 'D', 'P', 'S'], true);
+            // An audit S still leaves the plan slot without credits.
+            return ($course['enrollment_type'] ?? 'credit') === 'audit'
+                || ! in_array(end($grades), ['A', 'B+', 'B', 'C+', 'C', 'D+', 'D', 'P', 'S'], true);
         }));
+    }
+
+    /**
+     * Credits still missing from the plan. Audit rows earn none, and
+     * requirements counted in hours (training) are not credits.
+     */
+    public static function pendingCredits(array $pending): float
+    {
+        return array_sum(array_map(
+            fn (array $course): float => ($course['enrollment_type'] ?? 'credit') === 'credit'
+                && ($course['credit_unit'] ?? 'credits') === 'credits'
+                ? (float) ($course['credit'] ?? 0)
+                : 0,
+            $pending,
+        ));
     }
 
     /**

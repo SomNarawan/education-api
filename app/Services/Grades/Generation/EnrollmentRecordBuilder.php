@@ -166,6 +166,7 @@ class EnrollmentRecordBuilder
             'credit' => is_numeric($aggregate['credit'] ?? null)
                 ? GradeValues::number($aggregate['credit'])
                 : null,
+            'credit_unit' => $slot['credit_unit'] ?? 'credits',
         ];
     }
 
@@ -188,6 +189,7 @@ class EnrollmentRecordBuilder
             'grade_point' => null,
             'enrollment_type' => $slot['enrollment_type'] ?? 'credit',
             'credit' => GradeValues::number($remainingCredit),
+            'credit_unit' => $slot['credit_unit'] ?? 'credits',
         ];
     }
 
