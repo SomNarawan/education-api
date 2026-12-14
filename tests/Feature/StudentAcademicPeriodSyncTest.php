@@ -63,6 +63,8 @@ class StudentAcademicPeriodSyncTest extends TestCase
         $this->assertSame(['partial', 'success'], $history->pluck('status')->all());
         $this->assertSame([1, 1], $history->pluck('updated_count')->map(fn ($value) => (int) $value)->all());
         $this->assertSame(1, (int) $history[0]->failed_count);
+        $this->assertSame('ปีการศึกษาที่เข้าไม่ถูกต้อง 1 คน: 6600000004 (ปีที่เข้า 2570)', $history[0]->error_message);
+        $this->assertNull($history[1]->error_message);
     }
 
     public function test_a_break_keeps_the_term_before_it_and_a_second_run_changes_nothing(): void
