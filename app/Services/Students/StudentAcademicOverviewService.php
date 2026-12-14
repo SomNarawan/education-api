@@ -4,6 +4,7 @@ namespace App\Services\Students;
 
 use App\Constants\StudySemester;
 use App\Models\Student;
+use App\Services\Grades\Generation\EnrollmentRecordBuilder;
 use App\Services\Storage\LocalJsonFileStore;
 use App\Services\Storage\StudentDataPaths;
 use App\Services\StudyPlans\StudentStudyPlanStore;
@@ -211,6 +212,10 @@ class StudentAcademicOverviewService
             'course_category' => $this->nullableString($row['course_category'] ?? null),
             'course_sub_category' => $this->nullableString($row['course_sub_category'] ?? null),
             'course_group' => $this->nullableString($row['course_group'] ?? null),
+            // Credits still open in an elective group, not a course: the
+            // student picks which course later.
+            'is_elective_slot' => ($row['course_requirement'] ?? null) === EnrollmentRecordBuilder::REQUIREMENT_ELECTIVE
+                && ($row['grade_letter'] ?? null) === null,
         ], array_values(array_filter(
             $rows,
             // A requirement counted in hours (training) is not a course to grade.
@@ -303,13 +308,22 @@ class StudentAcademicOverviewService
             (int) $student->study_plan_id,
         );
         $rows = is_array($plan['data'] ?? null) ? $plan['data'] : [];
+        // A course already taken, early or in an earlier term, is passed or
+        // shows under pending courses: listing it again counts it twice.
+        $takenCodes = [];
+
+        foreach ($this->gradeAttempts($attemptPayload) as $attempt) {
+            $this->excludeCourseCode($takenCodes, $attempt['course_code'] ?? null);
+        }
+
         $courses = [];
 
         foreach ($rows as $row) {
             if (! is_array($row)
                 || ! is_numeric($row['subject_id'] ?? null)
                 || (int) ($row['plan_study_year'] ?? 0) !== $nextTerm['year']
-                || (int) ($row['plan_semester_order'] ?? 0) !== $nextTerm['semester_order']) {
+                || (int) ($row['plan_semester_order'] ?? 0) !== $nextTerm['semester_order']
+                || isset($takenCodes[$this->normalizeCourseCode($row['course_code'] ?? null) ?? ''])) {
                 continue;
             }
 

@@ -8,6 +8,11 @@ namespace App\Services\Grades\Generation;
  */
 class EnrollmentRecordBuilder
 {
+    public const REQUIREMENT_FIXED = 'รายวิชาบังคับ';
+
+    /** A slot the student fills with courses of their choice up to its credits. */
+    public const REQUIREMENT_ELECTIVE = 'เลือกเรียนให้ครบตามหน่วยกิตที่กำหนด';
+
     /**
      * Every slot with its courses, a planned row for credits still open, and
      * the courses over the plan.
@@ -223,7 +228,7 @@ class EnrollmentRecordBuilder
         }
 
         return PlanSlots::isFixed($slot)
-            ? 'รายวิชาบังคับ'
-            : 'เลือกเรียนให้ครบตามหน่วยกิตที่กำหนด';
+            ? self::REQUIREMENT_FIXED
+            : self::REQUIREMENT_ELECTIVE;
     }
 }
