@@ -59,6 +59,32 @@ final class StudentImportLayout
         0, 2, 3, 4, 9, 11, 18,
     ];
 
+    /**
+     * How to fill each column, in HEADERS order, for the template's example
+     * sheet. Required columns come from REQUIRED_HEADER_INDEXES.
+     */
+    public const COLUMN_NOTES = [
+        'ตัวเลข 10 หลัก ขึ้นต้นด้วย 2 หลักท้ายของปีเข้าเรียน เช่น เข้าปี 2569 รหัสขึ้นต้นด้วย 69 ถ้ารหัสนี้มีในระบบแล้ว จะเป็นการอัปเดตข้อมูลเดิม',
+        'ตัวเลข 13 หลัก',
+        'เลือกจากรายการ',
+        'ไม่เกิน 50 ตัวอักษร',
+        'ไม่เกิน 50 ตัวอักษร',
+        'ไม่เกิน 50 ตัวอักษร',
+        'ไม่เกิน 50 ตัวอักษร',
+        'ตัวเลข 10 หลัก เช่น 0812345678',
+        'รูปแบบอีเมล ไม่เกิน 50 ตัวอักษร',
+        'ปี พ.ศ. 4 หลัก เช่น 2569 ต้องไม่ก่อนปีที่หลักสูตรเริ่มใช้ และไม่เกินปีการศึกษาปัจจุบัน',
+        'เลือกจากรายการ (อาจารย์ของหลักสูตรที่เลือก)',
+        'เลือกจากรายการ',
+        'เลือกจากรายการ',
+        'เลือกจากรายการ',
+        'ไม่เกิน 50 ตัวอักษร',
+        'ไม่เกิน 50 ตัวอักษร',
+        'เลือกจากรายการ',
+        'ตัวเลข 10 หลัก',
+        'เลือกจากรายการ',
+    ];
+
     public const HEADER_MERGES = [
         'B1:I1',
         'N1:R1',
@@ -108,9 +134,8 @@ final class StudentImportLayout
     ];
 
     /**
-     * The two styled header rows; the result's Fail sheet adds a reason column.
-     */
-    /**
+     * The two styled header rows.
+     *
      * @param  ?string  $resultHeader  the header of an extra column after the template's, under "ผลการนำเข้า"
      */
     public static function headerRows(string $backgroundColor, ?string $resultHeader = null): array
@@ -139,7 +164,7 @@ final class StudentImportLayout
     /**
      * Column headers with * on the required ones.
      */
-    private static function templateHeaders(): array
+    public static function templateHeaders(): array
     {
         return array_map(
             fn (string $header, int $index) => in_array($index, self::REQUIRED_HEADER_INDEXES, true)

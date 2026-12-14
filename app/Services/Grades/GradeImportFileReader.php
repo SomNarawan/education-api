@@ -47,6 +47,19 @@ class GradeImportFileReader
         'F' => 0.0,
     ];
 
+    /** Grades without points: pass, not pass, satisfactory, unsatisfactory, withdrawn. */
+    private const NON_POINT_GRADES = ['P', 'NP', 'S', 'U', 'W'];
+
+    /**
+     * Every grade letter a row may have.
+     *
+     * @return list<string>
+     */
+    public static function gradeLetters(): array
+    {
+        return [...array_keys(self::GRADE_POINTS), ...self::NON_POINT_GRADES];
+    }
+
     public function read(string $absolutePath): array
     {
         $result = $this->readWithFailures($absolutePath);
@@ -162,8 +175,7 @@ class GradeImportFileReader
             throw new RuntimeException("แถว {$rowNumber}: รหัสวิชาไม่ถูกต้อง");
         }
 
-        if (! array_key_exists($grade, self::GRADE_POINTS)
-            && ! in_array($grade, ['P', 'NP', 'S', 'U', 'W'], true)) {
+        if (! in_array($grade, self::gradeLetters(), true)) {
             throw new RuntimeException("แถว {$rowNumber}: เกรด {$grade} ไม่รองรับ");
         }
 

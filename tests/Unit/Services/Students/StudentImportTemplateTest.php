@@ -24,7 +24,7 @@ class StudentImportTemplateTest extends TestCase
         $xlsx = SimpleXLSX::parse($path);
 
         $this->assertInstanceOf(SimpleXLSX::class, $xlsx);
-        $this->assertSame(['Sheet1', 'Master Data'], $xlsx->sheetNames());
+        $this->assertSame(['Sheet1', 'Master Data', 'ตัวอย่าง'], $xlsx->sheetNames());
         $this->assertSame([
             'คำนำหน้า',
             'อาจารย์ที่ปรึกษา',

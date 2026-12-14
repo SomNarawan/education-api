@@ -11,6 +11,7 @@ use App\Http\Responses\DataImportResponse;
 use App\Jobs\ProcessGradeImport;
 use App\Models\DataImport;
 use App\Models\ImportType;
+use App\Services\Grades\GradeImportTemplate;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -81,16 +82,12 @@ class GradeImportController extends Controller
         );
     }
 
-    public function downloadTemplate(): BinaryFileResponse
+    public function downloadTemplate(GradeImportTemplate $template): BinaryFileResponse
     {
-        $templatePath = resource_path('templates/'.self::TEMPLATE_FILE_NAME);
-
-        abort_unless(is_file($templatePath), 404, __('errors.import.grade_template_not_found'));
-
-        return response()->download(
-            $templatePath,
+        return ApiResponse::download(
+            $template->create(),
             self::TEMPLATE_FILE_NAME,
             ['Content-Type' => self::XLSX_CONTENT_TYPE],
-        );
+        )->deleteFileAfterSend();
     }
 }

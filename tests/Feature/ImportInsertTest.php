@@ -403,7 +403,45 @@ class ImportInsertTest extends TestCase
         $this->assertDatabaseCount('imports', 0);
     }
 
+    public function test_the_student_template_keeps_its_examples_out_of_the_imported_sheet(): void
+    {
+        $template = $this->template('/api/students/import/template?curriculum_id=4');
+
+        $this->assertSame(['Sheet1', 'Master Data', 'ตัวอย่าง'], $template->sheetNames());
+        $this->assertCount(2, $template->rows(0), 'Sheet1 has only its two header rows');
+
+        // The examples are ones the import accepts.
+        $examples = $this->exampleRows($template, 19);
+        $this->assertCount(2, $examples);
+        $this->importStudents($examples)
+            ->assertOk()
+            ->assertHeader('X-Import-Success', '2')
+            ->assertHeader('X-Import-Failed', '0');
+    }
+
     // ------------------------------------------------------------------ grades
+
+    public function test_the_grade_template_keeps_its_examples_out_of_the_imported_sheet(): void
+    {
+        $template = $this->template('/api/grades/import/template');
+
+        $this->assertSame(['Sheet1', 'Master Data', 'ตัวอย่าง'], $template->sheetNames());
+        $this->assertSame([['รหัสนิสิต', 'รหัสวิชา', 'ประเภท', 'เกรด', 'ปี', 'เทอม']], $template->rows(0));
+
+        // The examples are ones the import accepts.
+        $examples = $this->exampleRows($template, 6);
+        $this->assertCount(2, $examples);
+        $this->insertStudent(['student_code' => $examples[0][0], 'entry_year' => (int) $examples[0][4] - 543, 'curriculum_id' => 4, 'study_plan_id' => 3, 'system_department_id' => 10]);
+        $this->importGrades(array_map(
+            // Sheet1 of the template has no หมู่เรียน column; importGrades() does.
+            fn (array $row): array => [$row[0], $row[1], $row[2], '1', $row[3], $row[4], $row[5]],
+            $examples,
+        ))->assertStatus(202);
+
+        $import = DataImport::query()->latest('id')->firstOrFail();
+        $this->assertSame(Status::COMPLETED, $import->status);
+        $this->assertSame(2, $import->success_count);
+    }
 
     public function test_grade_import_writes_grades_and_updates_the_students_summary(): void
     {
@@ -577,6 +615,36 @@ class ImportInsertTest extends TestCase
             '6700000001', '', 'นาย', 'ทดสอบ', 'นำเข้า', 'Test', 'Import', '0812345678',
             'test@ku.th', '2567', '', 'โควตา', '', '', '', '', '', '', 'กำลังศึกษา',
         ], $overrides);
+    }
+
+    private function template(string $url): SimpleXLSX
+    {
+        $response = $this->withToken($this->token())->get($url);
+        $response->assertOk();
+        // A cached copy would hide a changed template.
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+
+        return SimpleXLSX::parseData(file_get_contents($response->baseResponse->getFile()->getPathname()));
+    }
+
+    /**
+     * The example rows of a template's ตัวอย่าง sheet: those under the header
+     * row, up to the blank row before the column notes.
+     */
+    private function exampleRows(SimpleXLSX $template, int $columnCount): array
+    {
+        $rows = $template->rows(2);
+        $examples = [];
+
+        foreach (array_slice($rows, 4) as $row) {
+            if (implode('', $row) === '') {
+                break;
+            }
+
+            $examples[] = array_map(fn (mixed $value): string => (string) $value, array_slice($row, 0, $columnCount));
+        }
+
+        return $examples;
     }
 
     private function studentImportFields(): array

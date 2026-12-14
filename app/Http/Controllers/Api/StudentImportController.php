@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Auth\AuthContext;
+use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\DownloadStudentImportTemplateRequest;
 use App\Http\Requests\Student\ImportStudentsRequest;
@@ -29,7 +30,7 @@ class StudentImportController extends Controller
             $auth->actorOr('unknown'),
         );
 
-        return response()->download(
+        return ApiResponse::download(
             $result['absolute_path'],
             $result['download_name'],
             [
@@ -51,7 +52,7 @@ class StudentImportController extends Controller
             (int) $request->validated('curriculum_id'),
         );
 
-        return response()->download(
+        return ApiResponse::download(
             $templatePath,
             self::TEMPLATE_FILE_NAME,
             ['Content-Type' => self::XLSX_CONTENT_TYPE],

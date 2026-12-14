@@ -3,10 +3,25 @@
 namespace App\Helpers;
 
 use App\Http\Middleware\AssignRequestId;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
 
 class ApiResponse
 {
+    /**
+     * A file download the browser must not cache. Laravel's download is
+     * "public" with the file's Last-Modified, so a browser may reuse an old
+     * copy for days instead of asking again (an old template after a change).
+     */
+    public static function download(string $path, string $name, array $headers = []): BinaryFileResponse
+    {
+        $response = response()->download($path, $name, $headers);
+        $response->setPrivate();
+        $response->headers->addCacheControlDirective('no-store');
+
+        return $response;
+    }
+
     public static function success($data = null, ?string $message = null, ?int $status = null)
     {
         $message ??= __('success.default');
