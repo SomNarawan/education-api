@@ -46,12 +46,24 @@ class LocalJsonFileStoreTest extends TestCase
         Storage::disk('local')->assertMissing('data/x.json');
     }
 
-    public function test_group_graph_paths_match_only_their_student(): void
+    public function test_group_graph_files_are_only_their_students_in_number_order(): void
     {
-        $path = StudentDataPaths::graphByGroup(1, 2);
+        Storage::fake('local');
+        $disk = Storage::disk('local');
+        $store = new LocalJsonFileStore;
 
-        $this->assertSame('data/graph/by_group/1_2.json', $path);
-        $this->assertTrue(StudentDataPaths::isGraphByGroupOf($path, 1));
-        $this->assertFalse(StudentDataPaths::isGraphByGroupOf($path, 11));
+        foreach (['1_1', '1_2', '1_3', '1_10', '11_1', '11_2'] as $name) {
+            $disk->put("data/graph/by_group/{$name}.json", '[]');
+        }
+
+        $this->assertSame('data/graph/by_group/1_2.json', StudentDataPaths::graphByGroup(1, 2));
+        // 1_10 follows a gap: the files are written 1, 2, … so it is not one of them.
+        $this->assertSame(
+            ['data/graph/by_group/1_1.json', 'data/graph/by_group/1_2.json', 'data/graph/by_group/1_3.json'],
+            StudentDataPaths::graphByGroupFiles($store, 1),
+        );
+        $this->assertSame(['data/graph/by_group/1_3.json'], StudentDataPaths::graphByGroupFiles($store, 1, 3));
+        $this->assertSame([], StudentDataPaths::graphByGroupFiles($store, 1, 4));
+        $this->assertSame([], StudentDataPaths::graphByGroupFiles($store, 2));
     }
 }

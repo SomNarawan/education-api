@@ -542,6 +542,53 @@ class ImportInsertTest extends TestCase
         $this->assertSame([1], array_column($attempts, 'study_year'));
     }
 
+    public function test_the_fix_command_removes_grades_stored_before_terms_were_checked(): void
+    {
+        $id = $this->insertStudent(['student_code' => '6920500001', 'entry_year' => 2026, 'curriculum_id' => 4, 'study_plan_id' => 3, 'study_year' => 1, 'study_semester' => 2, 'system_department_id' => 10]);
+        $this->importGrades([
+            ['6920500001', '01417167', 'C', '1', 'A', '2569', 'ภาคต้น'],
+        ])->assertStatus(202);
+
+        // Grades stored by the import before it checked terms: one before
+        // entry (an F) and one in a term not reached yet, with old study years.
+        $disk = Storage::disk('local');
+        $path = "data/grade_attempts/{$id}.json";
+        $stored = json_decode($disk->get($path), true);
+        [$valid] = $stored['grade_attempts'];
+        $stored['grade_attempts'] = [
+            [...$valid, 'study_year' => 5],
+            [...$valid, 'course_code' => '01420111', 'grade_letter' => 'F', 'grade_point' => 0.0, 'academic_year' => 2022, 'study_year' => 1],
+            [...$valid, 'course_code' => '02204171', 'academic_year' => 2027, 'study_year' => 6],
+        ];
+        $disk->put($path, json_encode($stored));
+
+        // Without --apply nothing changes.
+        $this->artisan('grades:fix-imported-terms')
+            ->expectsOutputToContain('6920500001')
+            ->assertSuccessful();
+        $this->assertCount(3, json_decode($disk->get($path), true)['grade_attempts']);
+
+        $this->artisan('grades:fix-imported-terms', ['--apply' => true])->assertSuccessful();
+
+        $attempts = json_decode($disk->get($path), true)['grade_attempts'];
+        $this->assertSame(['01417167'], array_column($attempts, 'course_code'));
+        $this->assertSame([1], array_column($attempts, 'study_year'));
+        // The F before entry no longer pulls the GPAX down.
+        $this->assertEquals(4.0, (float) DB::table('students')->where('id', $id)->value('gpax'));
+
+        $this->artisan('grades:fix-imported-terms')
+            ->expectsOutput('ไม่พบเกรดที่ต้องแก้')
+            ->assertSuccessful();
+    }
+
+    public function test_a_grade_import_job_ends_before_the_queue_hands_it_to_another_worker(): void
+    {
+        $job = new ProcessGradeImport(1, 'source.xlsx');
+
+        $this->assertGreaterThan(0, $job->timeout);
+        $this->assertLessThan(config('queue.connections.database.retry_after'), $job->timeout);
+    }
+
     public function test_a_grade_row_of_a_term_the_student_cannot_have_studied_fails(): void
     {
         $id = $this->insertStudent(['student_code' => '6920500001', 'entry_year' => 2026, 'curriculum_id' => 4, 'study_plan_id' => 3, 'study_year' => 1, 'study_semester' => 2, 'system_department_id' => 10]);

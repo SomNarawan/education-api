@@ -116,14 +116,9 @@ class StudentJsonDataController extends Controller
     {
         $studentCode = $this->visibleStudent($id)->student_code;
 
-        $groupFiles = array_values(array_filter(
-            $this->jsonFiles->files(StudentDataPaths::GRAPH_BY_GROUP_DIRECTORY),
-            fn (string $path) => StudentDataPaths::isGraphByGroupOf($path, $id),
-        ));
-        usort($groupFiles, 'strnatcasecmp');
         $groupSections = [];
 
-        foreach ($groupFiles as $index => $path) {
+        foreach (StudentDataPaths::graphByGroupFiles($this->jsonFiles, $id) as $index => $path) {
             $groupSections['group_'.($index + 1)] = $path;
         }
 

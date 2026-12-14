@@ -131,7 +131,29 @@ class StudentGradeJsonGenerator
         array $planResponse,
         int $studyPlanId,
     ): ?int {
-        return $this->locked($studentId, function () use ($studentId, $studyYear, $semester, $planResponse, $studyPlanId): ?int {
+        return $this->removeAttempts(
+            $studentId,
+            fn (array $attempt): bool => (int) $attempt['study_year'] === $studyYear
+                && (int) ($attempt['semester_order'] ?? 0) === $semester,
+            $planResponse,
+            $studyPlanId,
+        );
+    }
+
+    /**
+     * Removes the stored attempts $remove picks and regenerates. $remove sees
+     * each attempt with its study_year. Returns the number removed, or null
+     * when there were none stored.
+     *
+     * @param  Closure(array): bool  $remove
+     */
+    public function removeAttempts(
+        int $studentId,
+        Closure $remove,
+        array $planResponse,
+        int $studyPlanId,
+    ): ?int {
+        return $this->locked($studentId, function () use ($studentId, $remove, $planResponse, $studyPlanId): ?int {
             $attempts = $this->attemptStore->attempts($studentId);
 
             if ($attempts === null) {
@@ -148,12 +170,11 @@ class StudentGradeJsonGenerator
             $attempts = $this->studyYears->withStudyYears($studentId, $attempts, $planRows);
             $remainingAttempts = array_values(array_filter(
                 $attempts,
-                fn (array $attempt): bool => (int) $attempt['study_year'] !== $studyYear
-                    || (int) ($attempt['semester_order'] ?? 0) !== $semester,
+                fn (array $attempt): bool => ! $remove($attempt),
             ));
-            $resetCount = count($attempts) - count($remainingAttempts);
+            $removedCount = count($attempts) - count($remainingAttempts);
 
-            if ($resetCount === 0) {
+            if ($removedCount === 0) {
                 return 0;
             }
 
@@ -161,12 +182,12 @@ class StudentGradeJsonGenerator
                 $this->deleteGeneratedData($studentId);
                 $this->updateStudentAcademicSummary($studentId, $this->emptyAcademicSummary());
 
-                return $resetCount;
+                return $removedCount;
             }
 
             $this->writeGeneratedData($studentId, $remainingAttempts, $planRows, $totalCredits);
 
-            return $resetCount;
+            return $removedCount;
         });
     }
 
@@ -234,31 +255,22 @@ class StudentGradeJsonGenerator
      */
     private function writeGroupGraphs(int $studentId, array $groupGraphs): void
     {
-        $groupFiles = [];
-
-        foreach ($groupGraphs as $index => $graph) {
-            $path = StudentDataPaths::graphByGroup($studentId, $index + 1);
-            $groupFiles[] = $path;
-            $this->jsonFiles->write($path, $graph);
+        foreach (array_values($groupGraphs) as $index => $graph) {
+            $this->jsonFiles->write(StudentDataPaths::graphByGroup($studentId, $index + 1), $graph);
         }
 
-        foreach ($this->jsonFiles->files(StudentDataPaths::GRAPH_BY_GROUP_DIRECTORY) as $path) {
-            if (StudentDataPaths::isGraphByGroupOf($path, $studentId)
-                && ! in_array($path, $groupFiles, true)) {
-                $this->jsonFiles->delete($path);
-            }
-        }
+        // Files left from a plan that had more groups.
+        $this->jsonFiles->delete(
+            StudentDataPaths::graphByGroupFiles($this->jsonFiles, $studentId, count($groupGraphs) + 1),
+        );
     }
 
     private function deleteGeneratedData(int $studentId): void
     {
-        $this->jsonFiles->delete(StudentDataPaths::fixedFiles($studentId));
-
-        foreach ($this->jsonFiles->files(StudentDataPaths::GRAPH_BY_GROUP_DIRECTORY) as $path) {
-            if (StudentDataPaths::isGraphByGroupOf($path, $studentId)) {
-                $this->jsonFiles->delete($path);
-            }
-        }
+        $this->jsonFiles->delete([
+            ...StudentDataPaths::fixedFiles($studentId),
+            ...StudentDataPaths::graphByGroupFiles($this->jsonFiles, $studentId),
+        ]);
     }
 
     private function academicSummary(

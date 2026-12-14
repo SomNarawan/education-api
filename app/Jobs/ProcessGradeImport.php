@@ -10,6 +10,7 @@ use App\Services\Grades\GradeImportResultWriter;
 use App\Services\Grades\GradeImportStudentRowsProcessor;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
@@ -19,7 +20,15 @@ class ProcessGradeImport implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 0;
+    /**
+     * Seconds a worker may spend on one import (7,000 rows took 7.5 minutes).
+     * Must stay below the queue's retry_after (config/queue.php): a job still
+     * running at retry_after is handed to another worker, which marked the
+     * import failed while the first was still importing it.
+     */
+    public int $timeout = 1800;
+
+    public bool $failOnTimeout = true;
 
     public function __construct(
         public readonly int $importId,
@@ -106,10 +115,18 @@ class ProcessGradeImport implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        DataImport::query()->whereKey($this->importId)->update([
-            'status' => Status::FAILED,
-            'error_message' => mb_substr($exception?->getMessage() ?? 'งานนำเข้าเกรดล้มเหลว', 0, 4000),
-            'completed_at' => now(),
-        ]);
+        $message = $exception instanceof TimeoutExceededException
+            ? __('errors.import.grade_job_timed_out', ['minutes' => intdiv($this->timeout, 60)])
+            : ($exception?->getMessage() ?: __('errors.import.grade_job_failed'));
+
+        // An import that has already finished keeps its result.
+        DataImport::query()
+            ->whereKey($this->importId)
+            ->whereIn('status', [Status::QUEUED, Status::PROCESSING])
+            ->update([
+                'status' => Status::FAILED,
+                'error_message' => mb_substr($message, 0, 4000),
+                'completed_at' => now(),
+            ]);
     }
 }

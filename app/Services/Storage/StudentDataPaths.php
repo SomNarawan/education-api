@@ -73,9 +73,18 @@ final class StudentDataPaths
         return self::GRAPH_BY_GROUP_DIRECTORY."/{$studentId}_{$number}.json";
     }
 
-    public static function isGraphByGroupOf(string $path, int $studentId): bool
+    /**
+     * The group graph files of a student, numbered from $from: each one is
+     * looked up, not found by listing the directory of every student's files.
+     *
+     * @return list<string>
+     */
+    public static function graphByGroupFiles(LocalJsonFileStore $jsonFiles, int $studentId, int $from = 1): array
     {
-        return preg_match('/\/'.$studentId.'_\d+\.json$/', $path) === 1;
+        return $jsonFiles->numberedFiles(
+            fn (int $number): string => self::graphByGroup($studentId, $number),
+            $from,
+        );
     }
 
     /**

@@ -103,6 +103,31 @@ class StudentGradeJsonGeneratorSnapshotTest extends TestCase
         $this->assertSame(file_get_contents($snapshotPath), $actual);
     }
 
+    public function test_group_graphs_of_groups_no_longer_in_the_plan_are_removed(): void
+    {
+        $generator = app(StudentGradeJsonGenerator::class);
+        $plan = json_decode(file_get_contents(self::FIXTURES.'/study_plan_3_courses.json'), true);
+        $disk = Storage::disk('local');
+        $directory = 'data/graph/by_group';
+
+        $generator->generate(self::STUDENT_ID, $this->firstYearAttempts(), $plan, 3, 11);
+        $groupCount = count($disk->files($directory));
+        // Left from a plan with more groups, and another student's file.
+        $disk->put("{$directory}/1_".($groupCount + 1).'.json', '[]');
+        $disk->put("{$directory}/1_".($groupCount + 2).'.json', '[]');
+        $disk->put("{$directory}/11_1.json", '[]');
+
+        $this->assertTrue($generator->recalculate(self::STUDENT_ID, $plan, 3));
+
+        $this->assertCount($groupCount + 1, $disk->files($directory));
+        $disk->assertMissing("{$directory}/1_".($groupCount + 1).'.json');
+        $disk->assertExists("{$directory}/11_1.json");
+
+        $generator->resetAll(self::STUDENT_ID);
+
+        $this->assertSame(["{$directory}/11_1.json"], $disk->files($directory));
+    }
+
     /**
      * @return array{files: array<string, mixed>, students: list<array<string, mixed>>}
      */
