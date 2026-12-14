@@ -262,6 +262,22 @@ class ImportInsertTest extends TestCase
         $this->assertSame('แถว 4: รหัสนิสิตซ้ำกับแถว 3 ในไฟล์เดียวกัน', end($failed[0]));
     }
 
+    public function test_a_repeated_id_card_in_one_file_points_at_the_first_row(): void
+    {
+        $response = $this->importStudents([
+            $this->studentRow(['6700000001', 1 => '1100000000001']),
+            $this->studentRow(['6700000002', 1 => '1100000000001']),
+        ]);
+
+        $response->assertOk()
+            ->assertHeader('X-Import-Success', '1')
+            ->assertHeader('X-Import-Failed', '1');
+        $this->assertDatabaseMissing('students', ['student_code' => '6700000002']);
+
+        $failed = $this->failedRows($response);
+        $this->assertSame('แถว 4: เลขบัตรประชาชนซ้ำกับแถว 3 ในไฟล์เดียวกัน', end($failed[0]));
+    }
+
     public function test_a_name_that_does_not_resolve_is_reported_once(): void
     {
         $response = $this->importStudents([

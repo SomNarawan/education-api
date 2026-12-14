@@ -108,6 +108,7 @@ return [
         'student_curriculum_unavailable' => 'หลักสูตรที่เลือกไม่มีอยู่หรือใช้งานไม่ได้แล้ว กรุณาเลือกใหม่',
         'student_study_plan_unavailable' => 'แผนการเรียนที่เลือกไม่อยู่ในหลักสูตรนี้หรือปิดใช้งานแล้ว กรุณาเลือกใหม่',
         'student_code_duplicate_in_file' => 'รหัสนิสิตซ้ำกับแถว :row ในไฟล์เดียวกัน',
+        'student_id_card_duplicate_in_file' => 'เลขบัตรประชาชนซ้ำกับแถว :row ในไฟล์เดียวกัน',
         'student_stopped' => 'ระบบหยุดระหว่างนำเข้า (:reason) ทำไปแล้ว :done จาก :total แถว: สำเร็จ :success ไม่สำเร็จ :failed แถวที่เหลือยังไม่ได้นำเข้า ให้นำเข้าไฟล์เดิมอีกครั้ง แถวที่บันทึกแล้วจะเป็นการอัปเดต',
         'student_stopped_time_limit' => 'ใช้เวลานานเกินที่เซิร์ฟเวอร์กำหนด',
         'student_stopped_memory_limit' => 'หน่วยความจำของเซิร์ฟเวอร์ไม่พอ',

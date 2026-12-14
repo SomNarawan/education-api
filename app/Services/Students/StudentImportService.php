@@ -145,6 +145,7 @@ class StudentImportService
             $existingStudents = $this->existingStudents($mappedRows);
             // The sheet row where each student code first appears in the file.
             $firstRowByCode = [];
+            $firstRowByIdCard = [];
             $movedCount = 0;
 
             foreach ($dataRows as $index => $sourceRow) {
@@ -164,6 +165,23 @@ class StudentImportService
                     }
 
                     $firstRowByCode[$studentCode] = $rowNumber;
+                }
+
+                // Two students with one ID card: the first row saves it, so
+                // the later row would read "already in the system" and hide
+                // that the clash is within this file.
+                $idCard = $attributes['student_id_card'] ?? null;
+
+                if (is_string($idCard)) {
+                    if (isset($firstRowByIdCard[$idCard])) {
+                        $failedRows[] = [...$sourceRow, $this->failureReason($rowNumber, [
+                            __('errors.import.student_id_card_duplicate_in_file', ['row' => $firstRowByIdCard[$idCard]]),
+                        ])];
+
+                        continue;
+                    }
+
+                    $firstRowByIdCard[$idCard] = $rowNumber;
                 }
 
                 $student = is_string($studentCode) ? $existingStudents->get($studentCode) : null;
