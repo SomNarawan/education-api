@@ -178,7 +178,12 @@ php artisan migrate --seed
 - `ReferenceDataSeeder` จังหวัด อำเภอ ตำบล (`database/data/*.csv`) `sync_types` และ `import_types` — ถ้าแถวหายหรือถูกแก้จะถูกเติม/แก้กลับให้ตรงต้นฉบับ
 - `MasterDataSeeder` คำนำหน้า ช่องทางรับเข้า ประเภทบันทึก ความสัมพันธ์ สถานภาพนิสิต — เพิ่มเฉพาะแถวที่ยังไม่มี ไม่ทับค่าที่ admin แก้ไว้
 
-แก้โครงสร้างตารางด้วย migration ใหม่ (ธรรมดา ต่อท้ายไฟล์ตั้งต้น) เสมอ ไม่แก้ไฟล์ตั้งต้นที่รันไปแล้ว และไม่แก้ในฐานข้อมูลตรง ๆ เพื่อให้ทุก environment ตรงกัน
+แก้โครงสร้างตารางในไฟล์ตั้งต้นของตารางนั้น (`create_<table>_table.php`) ไม่สร้าง migration ไฟล์ใหม่ ฐานข้อมูลใหม่จึงได้โครงสร้างล่าสุดจากไฟล์เดียว ส่วนฐานข้อมูลที่มีอยู่แล้ว:
+
+- column, index หรือ foreign key ที่เพิ่ม: `php artisan migrate --force` เติมให้เอง
+- type, enum, nullable หรือ default ที่เปลี่ยน: `migrate` ไม่แก้ให้ ต้องเขียน SQL `ALTER TABLE` ไว้ใน commit message แล้วรันกับทุก environment ที่มีฐานข้อมูลอยู่แล้วก่อน deploy
+
+หลังแก้ให้ตรวจด้วย `php artisan schema:diff` ว่าไม่เหลือ `-` หรือ `~`
 
 ตรวจว่าฐานข้อมูลตรงกับ migration หรือไม่ด้วย `php artisan schema:diff` (แค่แสดงผล ไม่แก้อะไร) แต่ละรายการบอกว่า `migrate` จะทำอะไร: `+` เพิ่มให้ ส่วน `-` (มีเกิน) และ `~` (type/nullable/default/collation ต่าง) `migrate` จะไม่แตะ ต้องตัดสินใจเองแล้วเขียน migration ใหม่ command จบด้วย exit code 1 ถ้ายังมี `-` หรือ `~` เหลือ ระหว่างตรวจจะสร้างตารางว่างชั่วคราว `schema_diff_tmp_*` เพื่ออ่าน type ของ column แล้วลบทิ้งทันที (ต้องมีสิทธิ์ CREATE/DROP แบบเดียวกับที่ `migrate` ใช้)
 
@@ -251,7 +256,18 @@ docker compose exec -u www-data backend php artisan migrate --force
 ```bash
 cp .env.production.example .env.production
 docker compose --env-file .env.production up -d --build
+docker compose exec -u www-data backend php artisan migrate --seed --force
 ```
+
+`.env.production` ใช้เติมค่า `${...}` ใน `docker-compose.yml` เท่านั้น container ได้รับเฉพาะตัวแปรที่อยู่ใน `environment` ของ service (ดูหัวข้อในไฟล์ตัวอย่าง) รัน `migrate --seed --force` ทุกครั้งหลัง deploy ได้: ฐานข้อมูลใหม่จะได้ตารางและข้อมูลตั้งต้นครบ ฐานข้อมูลเดิมจะได้เฉพาะส่วนที่ขาด
+
+ติดตั้งครั้งแรก (ฐานข้อมูลว่าง) หลังคำสั่งข้างบน ให้ admin login แล้ว sync ตามลำดับ:
+
+1. คณะ (`POST /api/system-faculties/sync`) — ภาควิชาผูกได้เฉพาะกับคณะที่มีอยู่แล้ว
+2. ภาควิชา (`POST /api/system-departments/sync`) — ผู้ใช้ที่ login ก่อนขั้นนี้ต้อง login ใหม่ ไม่อย่างนั้นภาควิชาใน token เป็นค่าว่าง
+3. ปฏิทินการศึกษา (`POST /api/academic-calendars/sync`) — ถ้ายังไม่มี การนำเข้าเกรดตรวจได้แค่ปี ไม่ได้ตรวจว่าเทอมนั้นถึงแล้วหรือยัง
+
+แผนการเรียนไม่ต้อง sync ก่อน การนำเข้าเกรดดึงจาก CMIS ให้เอง
 
 ## Authentication
 
@@ -380,15 +396,15 @@ data/
 ├── study_plans/{studyPlanId}/
 │   ├── courses.json
 │   └── categories.json
-├── grade_attempts/{studentCode}.json
-├── enrollments/{studentCode}.json
-├── enrollments_pass/{studentCode}.json
-├── enrollments_not_pass/{studentCode}.json
-├── enrollments_over/{studentCode}.json
+├── grade_attempts/{studentId}.json
+├── enrollments/{studentId}.json
+├── enrollments_pass/{studentId}.json
+├── enrollments_not_pass/{studentId}.json
+├── enrollments_over/{studentId}.json
 └── graph/
-    ├── by_credit/{studentCode}.json
-    ├── by_semester/{studentCode}.json
-    └── by_group/{studentCode}_{index}.json
+    ├── by_credit/{studentId}.json
+    ├── by_semester/{studentId}.json
+    └── by_group/{studentId}_{index}.json   (index เรียงจาก 1 ต่อเนื่อง)
 
 imports/
 ├── students/{importId}/result.xlsx
