@@ -35,7 +35,7 @@ class CmisService implements CmisApi
             return $payload['data'];
         }
 
-        throw new RuntimeException('CMIS service returned invalid curriculum plan courses');
+        throw new CmisRequestException('CMIS service returned invalid curriculum plan courses');
     }
 
     public function getCurriculumPlans(int $curriculumId): array
@@ -59,7 +59,7 @@ class CmisService implements CmisApi
         if (! array_key_exists('data', $payload)
             || ! is_array($payload['data'])
             || (array_key_exists('meta', $payload) && ! is_array($payload['meta']))) {
-            throw new RuntimeException('CMIS service returned an invalid response');
+            throw new CmisRequestException('CMIS service returned an invalid response');
         }
 
         return $payload;
@@ -74,7 +74,7 @@ class CmisService implements CmisApi
                 ->timeout((int) config('cmis.timeout', 15))
                 ->get($this->apiUrl($endpointKey), $query);
         } catch (ConnectionException $exception) {
-            throw new RuntimeException('Unable to connect to the CMIS service.', previous: $exception);
+            throw new CmisRequestException('Unable to connect to the CMIS service.', previous: $exception);
         }
 
         if ($response->notFound()) {
@@ -82,13 +82,13 @@ class CmisService implements CmisApi
         }
 
         if (! $response->successful()) {
-            throw new RuntimeException('CMIS service request failed with status '.$response->status());
+            throw new CmisRequestException('CMIS service request failed with status '.$response->status());
         }
 
         $payload = $response->json();
 
         if (! is_array($payload)) {
-            throw new RuntimeException('CMIS service returned an invalid response');
+            throw new CmisRequestException('CMIS service returned an invalid response');
         }
 
         return $payload;

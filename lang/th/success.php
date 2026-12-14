@@ -75,6 +75,8 @@ return [
     'sync' => [
         'history_loaded' => 'โหลดประวัติการซิงก์สำเร็จ',
         'completed' => 'ซิงก์ข้อมูลสำเร็จ',
+        'partially_completed' => 'ซิงก์ข้อมูลสำเร็จบางส่วน',
+        'not_completed' => 'ซิงก์ข้อมูลไม่สำเร็จ',
     ],
 
     'organization' => [

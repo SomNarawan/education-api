@@ -30,6 +30,11 @@ class SyncResponse extends JsonResource
                 isset($this->skip_reasons),
                 $this->skip_reasons,
             ),
+            // Study plan syncs only: whether CMIS had a newer plan.
+            'plan_changed' => $this->when(
+                isset($this->plan_changed),
+                fn () => (bool) $this->plan_changed,
+            ),
         ];
     }
 }
