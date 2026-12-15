@@ -24,6 +24,7 @@ class DepartmentDashboardController extends Controller
         [$departmentId] = $this->scope($request);
 
         return ApiResponse::success([
+            'today' => $this->curricula->today()->toDateString(),
             'calendars' => $this->curricula->calendarTerms(),
             'curricula' => $this->curricula->curricula($departmentId),
         ]);

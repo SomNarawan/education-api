@@ -64,10 +64,14 @@ class DepartmentDashboardFilterTest extends TestCase
     {
         $options = $this->getData(self::URL.'/options');
 
+        $term = fn (int $semester, string $start, string $end) => ['academic_year' => 2026, 'semester_order' => $semester, 'start_date' => $start, 'end_date' => $end];
         $this->assertSame([
-            ['key' => 'thai', 'current_term' => ['academic_year' => 2026, 'semester_order' => 2]],
-            ['key' => 'international', 'current_term' => ['academic_year' => 2026, 'semester_order' => 1]],
+            ['key' => 'thai', 'current_term' => ['academic_year' => 2026, 'semester_order' => 2],
+                'terms' => [$term(1, '2026-06-22', '2026-11-02'), $term(2, '2026-11-23', '2027-03-29')]],
+            ['key' => 'international', 'current_term' => ['academic_year' => 2026, 'semester_order' => 1],
+                'terms' => [$term(1, '2026-08-03', '2026-12-14')]],
         ], $options['calendars']);
+        $this->assertSame('2026-12-13', $options['today']);
         $this->assertSame([
             ['id' => 4, 'name' => 'วิศวกรรมคอมพิวเตอร์', 'revision_year' => 2022, 'calendar' => 'thai'],
             ['id' => 8, 'name' => 'วิศวกรรมซอฟต์แวร์ (ปริญญาโท)', 'revision_year' => 2020, 'calendar' => 'international'],

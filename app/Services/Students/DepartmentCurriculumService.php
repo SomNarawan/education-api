@@ -24,18 +24,28 @@ class DepartmentCurriculumService
         private readonly AcademicCalendarPeriodResolver $calendars,
     ) {}
 
-    /** @return list<array{key: string, current_term: array{academic_year: int, semester_order: int}|null}> */
+    /**
+     * The terms of each calendar with their dates, and the one that is current.
+     *
+     * @return list<array{key: string, current_term: array{academic_year: int, semester_order: int}|null, terms: list<array>}>
+     */
     public function calendarTerms(): array
     {
-        $today = CarbonImmutable::today(config('app.timezone'));
+        $today = $this->today();
 
         return array_map(function (string $key) use ($today): array {
             $term = $this->calendars->resolve($today, $key);
 
             return ['key' => $key, 'current_term' => $term['status'] === 'ready'
                 ? ['academic_year' => (int) $term['academic_year'], 'semester_order' => (int) $term['study_semester']]
-                : null];
+                : null, 'terms' => $this->calendars->terms($key)];
         }, self::CALENDARS);
+    }
+
+    /** The date the calendars are read at, in the time zone of the app. */
+    public function today(): CarbonImmutable
+    {
+        return CarbonImmutable::today(config('app.timezone'));
     }
 
     /**
