@@ -3,7 +3,7 @@
 // "admin:admin,staff:teacher" -> ['admin' => ['admin'], 'staff' => ['teacher']]
 $roleMap = [];
 
-foreach (explode(',', (string) env('PORTAL_ROLE_MAP', 'admin:admin,staff:teacher,department_head:department_head')) as $pair) {
+foreach (explode(',', (string) env('PORTAL_ROLE_MAP', 'admin:admin,staff:teacher')) as $pair) {
     [$portalRole, $appRole] = array_pad(array_map('trim', explode(':', $pair, 2)), 2, '');
 
     if ($portalRole !== '' && $appRole !== '') {
