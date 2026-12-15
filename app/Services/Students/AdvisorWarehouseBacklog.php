@@ -3,39 +3,9 @@
 namespace App\Services\Students;
 
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
 
 class AdvisorWarehouseBacklog
 {
-    public function __construct(private readonly AdvisorEducationWarehouse $education) {}
-
-    public function sourceStatus(): string
-    {
-        if (! config('database.connections.advisor_dw.host')) {
-            return 'not_configured';
-        }
-
-        try {
-            $db = DB::connection('advisor_dw');
-            $db->selectOne('SELECT 1');
-
-            if ($this->education->hasSnapshot()) {
-                return 'ready';
-            }
-
-            if (! $db->getSchemaBuilder()->hasTable('advisor_dashboard_sync_state')) {
-                return 'awaiting_sync';
-            }
-
-            $lastSync = $db->table('advisor_dashboard_sync_state')
-                ->where('source', 'education')->value('last_successful_sync_at');
-
-            return $lastSync ? 'ready' : 'awaiting_sync';
-        } catch (RuntimeException) {
-            return 'unavailable';
-        }
-    }
-
     /** @param list<string> $authorizedStudentCodes Current studying students in the Education scope. */
     public function summarize(array $authorizedStudentCodes): array
     {
@@ -49,10 +19,6 @@ class AdvisorWarehouseBacklog
         if ($authorizedStudentCodes === []) {
             return $result;
         }
-        if ($this->education->hasSnapshot()) {
-            return $this->education->summarize($authorizedStudentCodes, $result);
-        }
-
         $db = DB::connection('advisor_dw');
         $students = $db->table('dim_student')->whereIn('student_code', $authorizedStudentCodes)->select('student_key');
         $latest = $db->table('fact_student_term_snapshot as snapshot')

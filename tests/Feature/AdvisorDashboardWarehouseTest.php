@@ -67,24 +67,18 @@ class AdvisorDashboardWarehouseTest extends TestCase
             ->assertServiceUnavailable()->assertJsonPath('code', 'CMIS_UNAVAILABLE');
     }
 
-    public function test_sources_distinguish_cmis_connection_and_a_warehouse_waiting_for_sync(): void
+    public function test_source_status_reports_the_cmis_connection_and_nothing_else(): void
     {
         $url = '/api/students/advisor-dashboard/source-status/';
-        config(['cmis.url' => null, 'database.connections.advisor_dw.host' => null]);
-        $this->asStaff(['teacher'])->getJson($url.'warehouse')->assertOk()->assertJsonPath('data.status', 'not_configured');
-        $this->getJson($url.'cmis')->assertOk()->assertJsonPath('data.status', 'not_configured');
+        config(['cmis.url' => null]);
+        $this->asStaff(['teacher'])->getJson($url.'cmis')->assertOk()->assertJsonPath('data.status', 'not_configured');
 
         config(['cmis.url' => 'https://cmis.test']);
         Http::fake(['https://cmis.test/api/subject-prerequisites*' => Http::sequence()->push([])->pushStatus(503)]);
         $this->getJson($url.'cmis')->assertOk()->assertJsonPath('data.status', 'ready');
         $this->getJson($url.'cmis')->assertOk()->assertJsonPath('data.status', 'unavailable');
 
-        $this->prepareReports();
-        $this->getJson($url.'warehouse')->assertOk()->assertJsonPath('data.status', 'awaiting_sync');
-        $db = DB::connection('advisor_dw');
-        $db->unprepared('CREATE TABLE advisor_dashboard_sync_state (source VARCHAR(32), last_successful_sync_at TEXT)');
-        $db->table('advisor_dashboard_sync_state')->insert(['source' => 'education', 'last_successful_sync_at' => '2026-12-12 14:00:00']);
-        $this->getJson($url.'warehouse')->assertOk()->assertJsonPath('data.status', 'ready');
+        $this->getJson($url.'warehouse')->assertNotFound();
     }
 
     private function asStaff(array $roles): self

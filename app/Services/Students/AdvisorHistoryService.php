@@ -125,7 +125,8 @@ class AdvisorHistoryService
         return $this->gpaxUpTo($this->attemptsOf($studentId), PHP_INT_MAX, PHP_INT_MAX) !== null;
     }
 
-    private function attemptsOf(int $studentId): array
+    /** The grade attempts of one student, as stored. */
+    public function attemptsOf(int $studentId): array
     {
         $payload = $this->read(StudentDataPaths::gradeAttempts($studentId)) ?? [];
         $attempts = array_is_list($payload) ? $payload : ($payload['grade_attempts'] ?? []);
@@ -211,7 +212,7 @@ class AdvisorHistoryService
     }
 
     /** The study plan of a student: the shared copy of the plan, or the old per-student file. */
-    private function planOf(int $planId, string $studentCode): ?array
+    public function planOf(int $planId, string $studentCode): ?array
     {
         if (! array_key_exists($planId, $this->plans)) {
             try {
@@ -361,6 +362,27 @@ class AdvisorHistoryService
         $row['subject_version'] = $slot['subject_version'] ?? null;
 
         return $row;
+    }
+
+    /**
+     * The plan status and GPAX of every student at the end of each term with a
+     * result, as the dashboard calculates them.
+     *
+     * @return array<int, array<string, array{plan_status: string, gpax: ?float}>> keyed by student id, then "{academic year (CE)}-{semester}"
+     */
+    public function standings(Collection $students): array
+    {
+        $result = [];
+        foreach ($this->calculate($students)['academic_terms'] as $term) {
+            foreach ($term['students'] as $row) {
+                $result[(int) $row['id']]["{$term['academic_year']}-{$term['semester_order']}"] = [
+                    'plan_status' => $row['plan_status'],
+                    'gpax' => isset($row['gpax']) ? (float) $row['gpax'] : null,
+                ];
+            }
+        }
+
+        return $result;
     }
 
     private function calculate(Collection $students): array

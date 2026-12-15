@@ -8,7 +8,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Student;
 use App\Services\External\CmisService;
 use App\Services\Students\AdvisorWarehouseBacklog;
-use App\Services\Students\AdvisorWarehouseSync;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,7 +33,7 @@ class AdvisorDashboardController extends Controller
         }
     }
 
-    public function sourceStatus(Request $request, string $source, CmisService $cmis, AdvisorWarehouseBacklog $warehouse): JsonResponse
+    public function sourceStatus(Request $request, CmisService $cmis): JsonResponse
     {
         $role = $request->attributes->get('jwt_claims', [])['current_role'] ?? null;
         if (! in_array($role, ['teacher', 'admin'], true)) {
@@ -42,21 +41,8 @@ class AdvisorDashboardController extends Controller
         }
 
         return ApiResponse::success([
-            'status' => $source === 'cmis' ? $cmis->prerequisitesStatus() : $warehouse->sourceStatus(),
+            'status' => $cmis->prerequisitesStatus(),
         ]);
-    }
-
-    public function warehouseSync(Request $request, AdvisorWarehouseSync $sync): JsonResponse
-    {
-        try {
-            $status = $request->isMethod('POST') ? $sync->requestUpdate() : $sync->status();
-
-            return ApiResponse::success([
-                'status' => $status,
-            ], status: in_array($status, ['queued', 'running'], true) ? 202 : 200);
-        } catch (RuntimeException) {
-            return ApiResponse::error('ขออัปเดตฐานข้อมูลรายงานไม่สำเร็จ', 503, code: 'ADVISOR_SYNC_UNAVAILABLE');
-        }
     }
 
     public function warehouseBacklog(Request $request, AdvisorWarehouseBacklog $warehouse): JsonResponse

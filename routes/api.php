@@ -105,12 +105,9 @@ Route::post('/grade-calculations', [GradeCalculationController::class, 'store'])
 
 Route::prefix('students')->group(function (): void {
     Route::get('/', [StudentController::class, 'index']);
-    Route::get('/advisor-dashboard/source-status/{source}', [AdvisorDashboardController::class, 'sourceStatus'])
-        ->whereIn('source', ['cmis', 'warehouse']);
+    Route::get('/advisor-dashboard/source-status/cmis', [AdvisorDashboardController::class, 'sourceStatus']);
     Route::post('/advisor-dashboard/prerequisites', [AdvisorDashboardController::class, 'prerequisites'])
         ->middleware('throttle:30,1');
-    Route::match(['get', 'post'], '/advisor-dashboard/warehouse-sync', [AdvisorDashboardController::class, 'warehouseSync'])
-        ->middleware('role:teacher,admin');
     Route::get('/advisor-dashboard/v2/course-backlog', [AdvisorDashboardController::class, 'warehouseBacklog']);
     Route::get('/advisor-summary', [AdvisorSummaryController::class, 'overview']);
     Route::get('/advisor-summary/gpax/{range}', [AdvisorSummaryController::class, 'gpaxStudents'])

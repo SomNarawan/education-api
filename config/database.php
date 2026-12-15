@@ -58,6 +58,20 @@ return [
             'options' => [PDO::ATTR_TIMEOUT => 3],
         ],
 
+        'advisor_dw_sync' => [
+            'driver' => 'mysql',
+            'host' => env('ADVISOR_DW_HOST', ''),
+            'port' => env('ADVISOR_DW_PORT', '3306'),
+            'database' => env('ADVISOR_DW_DATABASE', 'student_dw'),
+            'username' => env('ADVISOR_DW_SYNC_USERNAME', ''),
+            'password' => env('ADVISOR_DW_SYNC_PASSWORD', ''),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'strict' => true,
+            'options' => [PDO::ATTR_TIMEOUT => 3],
+        ],
+
         'mysql' => [
             'driver' => 'mysql',
             'url' => env('DB_URL'),
