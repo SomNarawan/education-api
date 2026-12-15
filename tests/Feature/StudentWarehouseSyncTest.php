@@ -3,11 +3,13 @@
 namespace Tests\Feature;
 
 use App\Constants\Status;
+use App\Contracts\CmisApi;
 use App\Services\Storage\StudentDataPaths;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 use Tests\TestCase;
 
 class StudentWarehouseSyncTest extends TestCase
@@ -76,17 +78,47 @@ class StudentWarehouseSyncTest extends TestCase
         $this->assertSame($before, $this->counts());
     }
 
-    public function test_a_student_whose_curriculum_has_no_mapping_is_skipped_and_reported(): void
+    public function test_a_new_student_gets_the_curriculum_of_the_same_department_and_year(): void
     {
         $this->prepare();
-        config(['advisor_warehouse.curriculum_codes' => []]);
+
+        $this->artisan('warehouse:sync')->assertSuccessful();
+
+        $key = (int) DB::connection('advisor_dw_sync')->table('dim_student')->where('student_code', '6700000002')->value('student_key');
+        $this->assertSame(2, (int) DB::connection('advisor_dw_sync')->table('fact_student_admissions')->where('student_key', $key)->value('curriculum_key'));
+    }
+
+    public function test_a_student_whose_curriculum_has_no_match_is_skipped_and_named(): void
+    {
+        $this->prepare(revisionYear: 2030);
 
         $this->artisan('warehouse:sync')
             ->expectsOutputToContain('skipped_no_curriculum')
+            ->expectsOutputToContain('CURR-X')
             ->assertSuccessful();
 
         $this->assertSame(0, DB::connection('advisor_dw_sync')->table('dim_student')->where('student_code', '6700000002')->count());
         $this->assertSame(2, DB::connection('advisor_dw_sync')->table('fact_student_course')->where('student_key', 1)->count());
+    }
+
+    public function test_a_listed_curriculum_code_overrides_the_automatic_match(): void
+    {
+        $this->prepare(revisionYear: 2030);
+        config(['advisor_warehouse.curriculum_codes' => ['CURR-X' => 'E29-2565']]);
+
+        $this->artisan('warehouse:sync')->assertSuccessful();
+
+        $this->assertSame(1, DB::connection('advisor_dw_sync')->table('dim_student')->where('student_code', '6700000002')->count());
+    }
+
+    public function test_it_stops_without_writing_when_cmis_cannot_be_asked(): void
+    {
+        $this->prepare(cmisDown: true);
+        $before = $this->counts();
+
+        $this->artisan('warehouse:sync')->assertFailed();
+
+        $this->assertSame($before, $this->counts());
     }
 
     public function test_it_refuses_to_run_without_a_configured_warehouse(): void
@@ -107,9 +139,15 @@ class StudentWarehouseSyncTest extends TestCase
             ->all();
     }
 
-    private function prepare(): void
+    private function prepare(int $revisionYear = 2022, bool $cmisDown = false): void
     {
         Storage::fake('local');
+        $cmis = $this->mock(CmisApi::class);
+        $cmisDown
+            ? $cmis->shouldReceive('getCurriculums')->andThrow(new RuntimeException('CMIS is down'))
+            : $cmis->shouldReceive('getCurriculums')->andReturn([
+                ['id' => 4, 'code' => 'CURR-X', 'department_name_th' => 'Computer', 'revision_year' => $revisionYear, 'level' => 'bachelor'],
+            ]);
         Schema::create('student_statuses', function (Blueprint $table): void {
             $table->id();
             $table->string('status_name');
@@ -123,6 +161,7 @@ class StudentWarehouseSyncTest extends TestCase
             $table->string('teacher_full_name')->nullable();
             $table->integer('student_status_id');
             $table->string('curriculum_code')->nullable();
+            $table->integer('curriculum_id')->nullable();
             $table->integer('study_plan_id')->nullable();
             $table->integer('entry_year')->nullable();
             $table->integer('study_year')->nullable();
@@ -136,13 +175,13 @@ class StudentWarehouseSyncTest extends TestCase
         DB::table('students')->insert([
             // In the warehouse already; graduated; failed 02204171 once and passed it later.
             ['id' => 1, 'student_code' => '6600000001', 'first_name_th' => 'A', 'last_name_th' => 'One', 'teacher_id' => 'advisor-one', 'teacher_full_name' => 'Advisor One',
-                'student_status_id' => 2, 'curriculum_code' => 'CURR-X', 'study_plan_id' => 7, 'entry_year' => 2023, 'study_year' => 1, 'study_semester' => 2],
+                'student_status_id' => 2, 'curriculum_code' => 'CURR-X', 'curriculum_id' => 4, 'study_plan_id' => 7, 'entry_year' => 2023, 'study_year' => 1, 'study_semester' => 2],
             // Not in the warehouse yet.
             ['id' => 2, 'student_code' => '6700000002', 'first_name_th' => 'B', 'last_name_th' => 'Two', 'teacher_id' => 'advisor-one', 'teacher_full_name' => 'Advisor One',
-                'student_status_id' => 1, 'curriculum_code' => 'CURR-X', 'study_plan_id' => 7, 'entry_year' => 2024, 'study_year' => 1, 'study_semester' => 1],
+                'student_status_id' => 1, 'curriculum_code' => 'CURR-X', 'curriculum_id' => 4, 'study_plan_id' => 7, 'entry_year' => 2024, 'study_year' => 1, 'study_semester' => 1],
             // Education has no grades of this student: the warehouse rows stay as they are.
             ['id' => 3, 'student_code' => '6600000003', 'first_name_th' => 'C', 'last_name_th' => 'Three', 'teacher_id' => 'advisor-one', 'teacher_full_name' => 'Advisor One',
-                'student_status_id' => 1, 'curriculum_code' => 'CURR-X', 'study_plan_id' => 7, 'entry_year' => 2023, 'study_year' => 2, 'study_semester' => 1],
+                'student_status_id' => 1, 'curriculum_code' => 'CURR-X', 'curriculum_id' => 4, 'study_plan_id' => 7, 'entry_year' => 2023, 'study_year' => 2, 'study_semester' => 1],
         ]);
         $this->grades(1, [
             ['course_code' => '02204171', 'academic_year' => 2023, 'semester_order' => 1, 'grade_letter' => 'F', 'credit' => 3],
@@ -156,14 +195,14 @@ class StudentWarehouseSyncTest extends TestCase
         ]], JSON_THROW_ON_ERROR));
 
         config([
-            'advisor_warehouse.curriculum_codes' => ['CURR-X' => 'E29-2565'],
+            'advisor_warehouse.curriculum_codes' => [],
             'database.connections.advisor_dw_sync' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'host' => 'configured-for-test'],
         ]);
         DB::connection('advisor_dw_sync')->unprepared("
-            CREATE TABLE dim_department (department_key INTEGER PRIMARY KEY, department_code TEXT);
-            INSERT INTO dim_department VALUES (1, 'E06'), (2, 'E29');
-            CREATE TABLE dim_curriculum (curriculum_key INTEGER PRIMARY KEY, curriculum_code TEXT, curriculum_year_short INT, department_key INT);
-            INSERT INTO dim_curriculum VALUES (1, 'E06-2560', 60, 1), (2, 'E29-2565', 65, 2);
+            CREATE TABLE dim_department (department_key INTEGER PRIMARY KEY, department_code TEXT, department_name_th TEXT);
+            INSERT INTO dim_department VALUES (1, 'E06', 'Civil'), (2, 'E29', 'Computer');
+            CREATE TABLE dim_curriculum (curriculum_key INTEGER PRIMARY KEY, curriculum_code TEXT, curriculum_year INT, curriculum_year_short INT, department_key INT);
+            INSERT INTO dim_curriculum VALUES (1, 'E06-2560', 2560, 60, 1), (2, 'E29-2565', 2565, 65, 2);
             CREATE TABLE dim_grade (grade_key INTEGER PRIMARY KEY, grade_letter TEXT);
             INSERT INTO dim_grade VALUES (1, 'A'), (2, 'B+'), (3, 'B'), (4, 'C+'), (5, 'C'), (6, 'D+'), (7, 'D'), (8, 'F'), (9, 'W'), (10, 'P'), (11, 'S');
             CREATE TABLE dim_student (student_key INTEGER PRIMARY KEY, student_code TEXT, first_name TEXT, last_name TEXT, gender TEXT, cohort_year INT, admission_year INT, education_level TEXT);

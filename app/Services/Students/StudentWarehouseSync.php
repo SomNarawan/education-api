@@ -3,8 +3,10 @@
 namespace App\Services\Students;
 
 use App\Constants\Status;
+use App\Contracts\CmisApi;
 use App\Models\Student;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -27,10 +29,17 @@ class StudentWarehouseSync
 
     private const GRADE_POINTS = ['A' => 4.0, 'B+' => 3.5, 'B' => 3.0, 'C+' => 2.5, 'C' => 2.0, 'D+' => 1.5, 'D' => 1.0, 'F' => 0.0];
 
-    public function __construct(private readonly AdvisorHistoryService $history) {}
+    /** @var array<int, array>|null CMIS curricula by id, asked for once and only when a new student needs one */
+    private ?array $cmisCurricula = null;
+
+    public function __construct(
+        private readonly AdvisorHistoryService $history,
+        private readonly CmisApi $cmis,
+    ) {}
 
     /**
-     * @return array<string, int> what was (or, in a dry run, would be) written
+     * @return array<string, int|list<string>> what was (or, in a dry run, would be) written, and the
+     *                                         Education curricula that matched no curriculum of the warehouse
      */
     public function run(bool $dryRun = false): array
     {
@@ -42,6 +51,8 @@ class StudentWarehouseSync
         $grades = $db->table('dim_grade')->pluck('grade_key', 'grade_letter')->all();
         $curricula = $db->table('dim_curriculum')->get()->keyBy('curriculum_key');
         $curriculumKeys = $curricula->pluck('curriculum_key', 'curriculum_code')->all();
+        $departmentKeys = $db->table('dim_department')->pluck('department_key', 'department_name_th')->all();
+        $unmatched = [];
         $warehouseStudents = $db->table('dim_student')->get()->keyBy('student_code');
         $admissions = $db->table('fact_student_admissions')->get()->keyBy('student_key');
         $termKeys = [];
@@ -77,9 +88,10 @@ class StudentWarehouseSync
             $existing = $warehouseStudents[$code] ?? null;
             $curriculumKey = $existing !== null && isset($admissions[$existing->student_key])
                 ? (int) $admissions[$existing->student_key]->curriculum_key
-                : ($curriculumKeys[config('advisor_warehouse.curriculum_codes')[$student->curriculum_code] ?? ''] ?? null);
+                : $this->curriculumKeyOf($student, $curricula, $curriculumKeys, $departmentKeys);
             if ($curriculumKey === null) {
                 $stats['skipped_no_curriculum']++;
+                $unmatched[(string) ($student->curriculum_code ?: 'curriculum_id '.$student->curriculum_id)] = true;
 
                 continue;
             }
@@ -156,7 +168,33 @@ class StudentWarehouseSync
             $this->write($db, $new, $facts, $synced);
         }
 
-        return $stats;
+        return $stats + ['unmatched_curricula' => array_map('strval', array_keys($unmatched))];
+    }
+
+    /**
+     * The curriculum of the warehouse for a student it does not know yet: the one of the same
+     * department (by name) and revision year that CMIS gives for the curriculum of the student.
+     * A curriculum code listed in advisor_warehouse.curriculum_codes decides first.
+     */
+    private function curriculumKeyOf(Student $student, Collection $curricula, array $curriculumKeys, array $departmentKeys): ?int
+    {
+        $listed = config('advisor_warehouse.curriculum_codes')[$student->curriculum_code] ?? null;
+        if ($listed !== null) {
+            return $curriculumKeys[$listed] ?? null;
+        }
+
+        $this->cmisCurricula ??= array_column(array_filter($this->cmis->getCurriculums(), 'is_array'), null, 'id');
+        $info = $this->cmisCurricula[(int) $student->curriculum_id] ?? [];
+        $department = $departmentKeys[trim((string) ($info['department_name_th'] ?? ''))] ?? null;
+        $year = isset($info['revision_year']) ? (int) $info['revision_year'] + 543 : null;
+        if ($department === null || $year === null) {
+            return null;
+        }
+
+        $matches = $curricula->filter(fn (object $row): bool => (int) $row->department_key === (int) $department && (int) $row->curriculum_year === $year);
+
+        // Two curricula of the same department and year cannot be told apart.
+        return $matches->count() === 1 ? (int) $matches->first()->curriculum_key : null;
     }
 
     /** Attempts with an 8-digit course code and a term: the only ones the warehouse can hold. */

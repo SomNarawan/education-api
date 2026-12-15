@@ -35,8 +35,13 @@ class SyncStudentWarehouse extends Command
         }
 
         $this->info($this->option('dry-run') ? 'Dry run, nothing was written:' : 'Written to student_dw:');
+        $unmatched = $stats['unmatched_curricula'];
+        unset($stats['unmatched_curricula']);
         foreach ($stats as $name => $count) {
             $this->line(sprintf('  %-24s %d', $name, $count));
+        }
+        if ($unmatched !== []) {
+            $this->warn('No curriculum of student_dw matches: '.implode(', ', $unmatched).'. Add the pair to ADVISOR_DW_CURRICULUM_MAP.');
         }
 
         return self::SUCCESS;
