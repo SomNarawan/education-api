@@ -83,7 +83,7 @@ flowchart LR
 
 ## Requirements
 
-- PHP >= 8.2 พร้อม extensions ที่ Laravel และ MySQL ต้องใช้ เช่น `pdo_mysql`, `mbstring`, `openssl`, `xml`, `ctype`, `json` และ `bcmath`
+- PHP >= 8.2 พร้อม extensions ที่ Laravel, MySQL และไฟล์ Excel ต้องใช้ เช่น `pdo_mysql`, `zip`, `mbstring`, `openssl`, `xml`, `ctype`, `json` และ `bcmath`
 - Composer 2.x
 - Node.js และ npm เมื่อต้องใช้ Vite หรือแก้ asset ของ Laravel
 - MySQL 8.x หรือ MariaDB พร้อม schema `education_dss`
@@ -187,7 +187,7 @@ php artisan migrate --seed
 
 ตรวจว่าฐานข้อมูลตรงกับ migration หรือไม่ด้วย `php artisan schema:diff` (แค่แสดงผล ไม่แก้อะไร) แต่ละรายการบอกว่า `migrate` จะทำอะไร: `+` เพิ่มให้ ส่วน `-` (มีเกิน) และ `~` (type/nullable/default/collation ต่าง) `migrate` จะไม่แตะ ต้องตัดสินใจเองแล้วเขียน migration ใหม่ command จบด้วย exit code 1 ถ้ายังมี `-` หรือ `~` เหลือ ระหว่างตรวจจะสร้างตารางว่างชั่วคราว `schema_diff_tmp_*` เพื่ออ่าน type ของ column แล้วลบทิ้งทันที (ต้องมีสิทธิ์ CREATE/DROP แบบเดียวกับที่ `migrate` ใช้)
 
-Portal login ต้องมีตาราง `auth_sessions` — `docker compose` บนเครื่อง dev ไม่รัน migrate ให้เอง จึงต้องรัน `docker compose exec -u www-data backend php artisan migrate --force` หนึ่งครั้งหลัง pull
+Portal login ต้องมีตาราง `auth_sessions` — `docker compose` ไม่รัน migration ให้อัตโนมัติ การเริ่ม stack ใหม่ด้วย Docker ให้รัน migration ก่อนเริ่ม backend ตามขั้นตอนด้านล่าง
 
 ตารางที่ model ปัจจุบันใช้งาน ได้แก่:
 
@@ -236,30 +236,21 @@ backend container กำหนด `SESSION_DRIVER=file`, `CACHE_STORE=file` แ�
 
 รัน `artisan` ด้วย `-u www-data` เสมอ ถ้ารันเป็น root ไฟล์ log จะเป็นของ root แล้ว API จะตอบ 500 เพราะเขียน log ไม่ได้
 
-### Local deploy
+### Local deploy และ production/staging
 
-ใช้ทดสอบ deploy ทั้ง stack ในเครื่อง
+Compose ใช้ชื่อ volume เดิมคือ `dbdata` และ `apistorage` การเริ่มฐานข้อมูลและไฟล์งานใหม่ต้องสำรองฐานเดิม ตรวจชื่อ volume จริง แล้วลบ volume เก่าหลังหยุด stack; การเปลี่ยน Compose อย่างเดียวจะยังอ่านข้อมูลเก่า `docker/db/*.sql` ไม่ถูก mount เข้า MySQL อีกแล้ว ดูขั้นตอนใน [คู่มือ deploy](docs/deploy-guide-th.txt)
 
-ก่อนรันครั้งแรก:
-
-1. วาง SQL dump ไว้ที่ `docker/db/*.sql` ไฟล์นี้ถูก `.gitignore` เพราะอาจมีข้อมูลนิสิตจริง
-2. คัดลอก `.env.localdeploy.example` เป็น `.env.localdeploy` แล้วเติม `APP_KEY`, `DB_PASSWORD`, `JWT_SECRET`, `CMIS_URL` และ `PORTAL_MAIN_API_KEY`
-3. ถ้า volume `dbdata` ถูกสร้างไปแล้ว การเพิ่ม dump ภายหลังจะไม่ทำให้ MySQL import ซ้ำโดยอัตโนมัติ
+บน local คัดลอก `.env.localdeploy.example` เป็น `.env.localdeploy` แล้วใส่ค่าที่จำเป็น จากนั้นรันจาก `education-api` (ต้องมี `education-web` เป็นโฟลเดอร์ข้างกัน):
 
 ```bash
-docker compose --env-file .env.localdeploy up -d --build
-docker compose exec -u www-data backend php artisan migrate --force
+docker compose --env-file .env.localdeploy build backend frontend
+docker compose --env-file .env.localdeploy up -d --wait mysql
+docker compose --env-file .env.localdeploy run --rm --no-deps -u www-data backend php artisan migrate --seed --force
+docker compose --env-file .env.localdeploy run --rm --no-deps -u www-data backend php artisan schema:diff
+docker compose --env-file .env.localdeploy up -d --wait backend frontend phpmyadmin
 ```
 
-### Production/staging
-
-```bash
-cp .env.production.example .env.production
-docker compose --env-file .env.production up -d --build
-docker compose exec -u www-data backend php artisan migrate --seed --force
-```
-
-`.env.production` ใช้เติมค่า `${...}` ใน `docker-compose.yml` เท่านั้น container ได้รับเฉพาะตัวแปรที่อยู่ใน `environment` ของ service (ดูหัวข้อในไฟล์ตัวอย่าง) รัน `migrate --seed --force` ทุกครั้งหลัง deploy ได้: ฐานข้อมูลใหม่จะได้ตารางและข้อมูลตั้งต้นครบ ฐานข้อมูลเดิมจะได้เฉพาะส่วนที่ขาด
+บน server ใช้ลำดับเดียวกันกับ `.env.production` หลังสำรองฐานเดิมและตรวจค่า `MOCK_LOGIN_ENABLED=false`, `VITE_AUTH_PROVIDER=portal`, `OFFICE_KU_API_URL` และ URL ของ API/web ให้ถูกต้อง `.env.production` ใช้เติมค่า `${...}` ใน Compose เท่านั้น; container ได้เฉพาะตัวแปรที่ระบุใน `environment` ส่วน `VITE_*` จะถูกฝังใน web image ตอน build จึงต้อง build ใหม่เมื่อค่าเปลี่ยน
 
 ติดตั้งครั้งแรก (ฐานข้อมูลว่าง) หลังคำสั่งข้างบน ให้ admin login แล้ว sync ตามลำดับ:
 
