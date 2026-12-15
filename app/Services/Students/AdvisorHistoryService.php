@@ -8,6 +8,7 @@ use App\Services\Storage\LocalJsonFileStore;
 use App\Services\Storage\StudentDataPaths;
 use App\Services\StudyPlans\StudentStudyPlanStore;
 use App\Services\StudyPlans\StudyPlanPayload;
+use ErrorException;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -29,6 +30,9 @@ class AdvisorHistoryService
 
     /** @var array<int, array|null> */
     private array $plans = [];
+
+    /** @var array<int, list<int>> */
+    private array $hourNodeIds = [];
 
     public function __construct(
         private readonly LocalJsonFileStore $files,
@@ -710,11 +714,15 @@ class AdvisorHistoryService
             return $plan;
         }
 
-        try {
-            $hourNodeIds = $this->studyPlans->hourRequirementNodeIds($planId);
-        } catch (JsonException|LockTimeoutException) {
-            $hourNodeIds = [];
+        if (! isset($this->hourNodeIds[$planId])) {
+            try {
+                $this->hourNodeIds[$planId] = $this->studyPlans->hourRequirementNodeIds($planId);
+            } catch (JsonException|LockTimeoutException|ErrorException) {
+                // The stored categories could not be read just now (a lock file or a sync in progress): leave the hour marks out.
+                $this->hourNodeIds[$planId] = [];
+            }
         }
+        $hourNodeIds = $this->hourNodeIds[$planId];
 
         $plan['data'] = array_map(fn (mixed $row): mixed => is_array($row) ? [
             ...$row,
