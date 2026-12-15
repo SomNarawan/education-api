@@ -3,12 +3,17 @@
 namespace App\Services\Students;
 
 use App\Models\Student;
+use App\Services\Concerns\SearchesByKeyword;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 class StudentQueryService
 {
+    use SearchesByKeyword;
+
+    private const SEARCH_COLUMNS = ['student_code', 'first_name_th', 'last_name_th', 'student_id_card'];
+
     /**
      * @param  (Closure(Builder): mixed)|null  $scope  limits the rows first, e.g. to what the caller may see
      */
@@ -90,17 +95,15 @@ class StudentQueryService
         ]);
     }
 
+    /**
+     * Every word must match one of the columns, so "สมชาย ใจดี" finds the
+     * student whose first and last names are those words.
+     */
     private function applyTextSearch(Builder $query, string $searchText): void
     {
-        $query->where(function (Builder $searchQuery) use ($searchText): void {
-            $pattern = "%{$searchText}%";
-
-            $searchQuery
-                ->where('student_code', 'like', $pattern)
-                ->orWhere('first_name_th', 'like', $pattern)
-                ->orWhere('last_name_th', 'like', $pattern)
-                ->orWhere('student_id_card', 'like', $pattern);
-        });
+        foreach ($this->words($searchText) as $word) {
+            $this->whereAnyLike($query, self::SEARCH_COLUMNS, $word);
+        }
     }
 
     private function applyNoteSearch(

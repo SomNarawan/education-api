@@ -39,7 +39,7 @@ class StudentWriteRequest extends FormRequest
             'last_name_th' => $this->requiredRules(['string', 'max:50']),
             'first_name_en' => ['sometimes', 'nullable', 'string', 'max:50'],
             'last_name_en' => ['sometimes', 'nullable', 'string', 'max:50'],
-            'phone' => ['sometimes', 'nullable', 'string', $this->isMethod('post') ? 'digits:10' : 'max:10'],
+            'phone' => ['sometimes', 'nullable', 'string', $this->phoneRule()],
             'email' => ['sometimes', 'nullable', 'email', 'max:50'],
 
             'teacher_id' => [
@@ -81,7 +81,7 @@ class StudentWriteRequest extends FormRequest
             'guardian_first_name_th' => ['sometimes', 'nullable', 'string', 'max:50'],
             'guardian_last_name_th' => ['sometimes', 'nullable', 'string', 'max:50'],
             'guardian_relationship_id' => ['sometimes', 'nullable', 'integer', 'exists:relationships,id'],
-            'guardian_phone' => ['sometimes', 'nullable', 'string', $this->isMethod('post') ? 'digits:10' : 'max:10'],
+            'guardian_phone' => ['sometimes', 'nullable', 'string', $this->phoneRule()],
         ];
     }
 
@@ -137,6 +137,15 @@ class StudentWriteRequest extends FormRequest
                 $validator->errors()->toArray(),
             ),
         );
+    }
+
+    /**
+     * Students may save a 9-digit landline on their own profile page, so an
+     * update accepts one; a new student needs a 10-digit number.
+     */
+    private function phoneRule(): string
+    {
+        return $this->isMethod('post') ? 'digits:10' : 'digits_between:9,10';
     }
 
     private function requiredRules(array $rules): array
