@@ -60,7 +60,7 @@ return [
 
     'student_frontend_url' => trim((string) env(
         'MOCK_LOGIN_STUDENT_FRONTEND_URL',
-        $frontendUrls[1] ?? $frontendUrls[0] ?? 'http://localhost:3002'
+        $frontendUrls[1] ?? $frontendUrls[0] ?? 'http://localhost:3007'
     )),
 
 ];

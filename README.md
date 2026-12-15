@@ -137,7 +137,7 @@ OFFICE_KU_API_URL=https://office.eng.kps.ku.ac.th
 OFFICE_KU_API_TIMEOUT=30
 OFFICE_KU_API_VERIFY_SSL=true
 
-FRONTEND_URL=http://localhost:3001,http://localhost:3002
+FRONTEND_URL=http://localhost:3008,http://localhost:3007
 ```
 
 จากนั้นเริ่ม API:
