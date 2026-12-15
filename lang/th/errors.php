@@ -68,6 +68,7 @@ return [
     ],
 
     'validation' => [
+        'phone_format' => ':attribute ต้องเป็นตัวเลข :digits หลัก และขึ้นต้นด้วย 0',
         'study_plan_invalid' => ':attribute ที่เลือกไม่ถูกต้อง',
         'search_criteria_required' => 'กรุณาระบุรหัสบัญชีนนทรี ชื่อ-นามสกุล หรือหน่วยงานอย่างน้อยหนึ่งรายการ',
         'note_detail_required' => 'กรุณากรอกรายละเอียด',

@@ -91,10 +91,33 @@ class StudentImportRowMapper
         );
 
         $validator->after(function (Validator $validator) use ($attributes, $timeline): void {
+            $this->explainDeletedIdCard($validator, $attributes);
             $this->checkTimeline($validator, $attributes, $timeline);
         });
 
         return $validator;
+    }
+
+    /**
+     * A deleted student keeps their ID card but is in no list, so name them.
+     */
+    private function explainDeletedIdCard(Validator $validator, array $attributes): void
+    {
+        if (! isset($validator->failed()['student_id_card']['Unique'])) {
+            return;
+        }
+
+        $deleted = Student::onlyTrashed()->where('student_id_card', $attributes['student_id_card'])->first();
+
+        if ($deleted === null) {
+            return;
+        }
+
+        $validator->errors()->forget('student_id_card');
+        $validator->errors()->add('student_id_card', __('errors.student.student_id_card_deleted', [
+            'code' => $deleted->student_code,
+            'name' => "{$deleted->first_name_th} {$deleted->last_name_th}",
+        ]));
     }
 
     /**
@@ -233,7 +256,7 @@ class StudentImportRowMapper
             'last_name_th' => ['required', 'string', 'max:50'],
             'first_name_en' => ['nullable', 'string', 'max:50'],
             'last_name_en' => ['nullable', 'string', 'max:50'],
-            'phone' => ['nullable', 'string', 'digits:10'],
+            'phone' => ['nullable', 'string', 'regex:/^0\d{9}$/'],
             'email' => ['nullable', 'email', 'max:50'],
             'system_department_id' => [
                 'required',
@@ -253,7 +276,7 @@ class StudentImportRowMapper
             'guardian_first_name_th' => ['nullable', 'string', 'max:50'],
             'guardian_last_name_th' => ['nullable', 'string', 'max:50'],
             'guardian_relationship_id' => ['nullable', 'integer', Rule::exists('relationships', 'id')],
-            'guardian_phone' => ['nullable', 'string', 'digits:10'],
+            'guardian_phone' => ['nullable', 'string', 'regex:/^0\d{9}$/'],
             'student_status_id' => ['required', 'integer', Rule::exists('student_statuses', 'id')],
             'is_international' => ['required', 'boolean'],
         ];
@@ -273,6 +296,8 @@ class StudentImportRowMapper
             'min' => ':attribute ต้องไม่น้อยกว่า :min',
             'in' => ':attribute ไม่อยู่ในตัวเลือกที่กำหนด',
             'unique' => ':attribute มีอยู่ในระบบแล้ว',
+            'phone.regex' => __('errors.validation.phone_format', ['digits' => '10']),
+            'guardian_phone.regex' => __('errors.validation.phone_format', ['digits' => '10']),
             // A row with the code of a student in the system updates them, so
             // the only code still taken is a deleted student's.
             'student_code.unique' => __('errors.import.student_code_deleted'),

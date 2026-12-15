@@ -175,8 +175,7 @@ class StudentController extends Controller
     /**
      * API: POST /api/students/restore
      *
-     * Brings a deleted student back as they were, with their notes and
-     * grades. By code: the client has no id for a student it cannot list.
+     * Brings a deleted student back with their notes and grades. By code: the client has no id for a student it cannot list.
      */
     public function restore(RestoreStudentRequest $request): JsonResponse
     {
@@ -188,7 +187,7 @@ class StudentController extends Controller
             return ApiResponse::error(__('errors.student.deleted_not_found'), Response::HTTP_NOT_FOUND);
         }
 
-        $student->restore();
+        $this->saveStudent->restore($student);
 
         return ApiResponse::success(
             (new StudentDetailResponse($this->studentQuery->detail($student->id)))->resolve(),
