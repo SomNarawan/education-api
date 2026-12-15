@@ -6,11 +6,10 @@ services:
       MYSQL_DATABASE: education_dss
       MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
     volumes:
+      # Back up and remove any previous dbdata volume before a fresh rollout.
+      # SQL dumps are comparison inputs, not init files.
       - dbdata:/var/lib/mysql
-      - ./docker/db:/docker-entrypoint-initdb.d:ro   # วางไฟล์ dump (.sql) ไว้ในโฟลเดอร์นี้ก่อน docker compose up ครั้งแรก
     healthcheck:
-      # TCP, not the socket: the temporary server that imports the dump only
-      # opens the socket, so a socket ping reports healthy before import ends.
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${DB_PASSWORD}"]
       interval: 5s
       timeout: 5s
@@ -91,7 +90,8 @@ services:
       - "3009:3009"
     # storage/app holds the files the API writes: the students' grade JSON
     # (data/), study plan and calendar copies, and import files (imports/).
-    # A volume keeps them when the container is rebuilt.
+    # Back up/remove an old apistorage volume before a fresh rollout. Files
+    # created afterwards persist across container rebuilds.
     volumes:
       - apistorage:/app/storage/app
     depends_on:
