@@ -88,9 +88,9 @@ class StudentWarehouseSyncTest extends TestCase
         $this->assertSame(2, (int) DB::connection('advisor_dw_sync')->table('fact_student_admissions')->where('student_key', $key)->value('curriculum_key'));
     }
 
-    public function test_a_student_whose_curriculum_has_no_match_is_skipped_and_named(): void
+    public function test_a_student_whose_curriculum_cmis_does_not_know_is_skipped_and_named(): void
     {
-        $this->prepare(revisionYear: 2030);
+        $this->prepare(cmisKnows: false);
 
         $this->artisan('warehouse:sync')
             ->expectsOutputToContain('skipped_no_curriculum')
@@ -99,6 +99,71 @@ class StudentWarehouseSyncTest extends TestCase
 
         $this->assertSame(0, DB::connection('advisor_dw_sync')->table('dim_student')->where('student_code', '6700000002')->count());
         $this->assertSame(2, DB::connection('advisor_dw_sync')->table('fact_student_course')->where('student_key', 1)->count());
+    }
+
+    public function test_a_curriculum_the_warehouse_lacks_is_created_in_its_department(): void
+    {
+        $this->prepare(revisionYear: 2030);
+        $dw = DB::connection('advisor_dw_sync');
+
+        $this->artisan('warehouse:sync')->assertSuccessful();
+
+        $curriculum = $dw->table('dim_curriculum')->where('curriculum_code', 'E29-2573')->first();
+        $this->assertNotNull($curriculum);
+        $this->assertSame(2, (int) $curriculum->department_key);
+        $this->assertSame(2573, (int) $curriculum->curriculum_year);
+        $this->assertSame(73, (int) $curriculum->curriculum_year_short);
+        $this->assertSame('หลักสูตรวิศวกรรมศาสตรบัณฑิต สาขาวิชาคอมพิวเตอร์', $curriculum->curriculum_name_th);
+        $this->assertSame(4, (int) $curriculum->duration_years);
+        $this->assertSame(134, (int) $curriculum->total_credits);
+        $key = (int) $dw->table('dim_student')->where('student_code', '6700000002')->value('student_key');
+        $this->assertSame((int) $curriculum->curriculum_key, (int) $dw->table('fact_student_admissions')->where('student_key', $key)->value('curriculum_key'));
+
+        $first = $this->counts();
+        $this->artisan('warehouse:sync')->assertSuccessful();
+        $this->assertSame($first, $this->counts());
+    }
+
+    public function test_a_department_the_warehouse_lacks_is_created_with_its_curriculum(): void
+    {
+        $this->prepare(department: 'Physics');
+        $dw = DB::connection('advisor_dw_sync');
+
+        $this->artisan('warehouse:sync')->assertSuccessful();
+
+        $department = $dw->table('dim_department')->where('department_name_th', 'Physics')->first();
+        $this->assertNotNull($department);
+        $this->assertSame('D103', $department->department_code);
+        $this->assertSame('วิทยาศาสตร์ กำแพงแสน', $department->faculty_name);
+        $this->assertSame(1, $dw->table('dim_curriculum')->where('department_key', $department->department_key)->where('curriculum_code', 'D103-2565')->count());
+        $this->assertSame(1, $dw->table('dim_student')->where('student_code', '6700000002')->count());
+    }
+
+    public function test_a_dry_run_creates_no_reference_rows(): void
+    {
+        $this->prepare(revisionYear: 2030, department: 'Physics');
+        $before = $this->counts();
+
+        $this->artisan('warehouse:sync', ['--dry-run' => true])->assertSuccessful();
+
+        $this->assertSame($before, $this->counts());
+    }
+
+    public function test_the_grade_scale_is_filled_in_when_the_warehouse_has_none(): void
+    {
+        $this->prepare();
+        $dw = DB::connection('advisor_dw_sync');
+        $dw->table('dim_grade')->delete();
+
+        $this->artisan('warehouse:sync')->assertSuccessful();
+
+        $this->assertSame(17, $dw->table('dim_grade')->count());
+        $a = $dw->table('dim_grade')->where('grade_letter', 'A')->first();
+        $this->assertSame(4.0, (float) $a->grade_point);
+        $this->assertSame(1, (int) $a->is_pass);
+        $this->assertSame(1, (int) $dw->table('dim_grade')->where('grade_letter', 'W')->value('is_withdrawn'));
+        $key = (int) $dw->table('dim_student')->where('student_code', '6700000002')->value('student_key');
+        $this->assertSame((int) $a->grade_key, (int) $dw->table('fact_student_course')->where('student_key', $key)->value('grade_key'));
     }
 
     public function test_a_listed_curriculum_code_overrides_the_automatic_match(): void
@@ -134,20 +199,22 @@ class StudentWarehouseSyncTest extends TestCase
     {
         $dw = DB::connection('advisor_dw_sync');
 
-        return collect(['dim_student', 'dim_advisor', 'dim_academic_term', 'dim_subject', 'fact_student_admissions', 'fact_student_course', 'fact_student_term_snapshot', 'fact_student_plan'])
+        return collect(['dim_grade', 'dim_department', 'dim_curriculum', 'dim_student', 'dim_advisor', 'dim_academic_term', 'dim_subject', 'fact_student_admissions', 'fact_student_course', 'fact_student_term_snapshot', 'fact_student_plan'])
             ->mapWithKeys(fn (string $table): array => [$table => $dw->table($table)->count()])
             ->all();
     }
 
-    private function prepare(int $revisionYear = 2022, bool $cmisDown = false): void
+    private function prepare(int $revisionYear = 2022, bool $cmisDown = false, string $department = 'Computer', bool $cmisKnows = true): void
     {
         Storage::fake('local');
         $cmis = $this->mock(CmisApi::class);
         $cmisDown
             ? $cmis->shouldReceive('getCurriculums')->andThrow(new RuntimeException('CMIS is down'))
-            : $cmis->shouldReceive('getCurriculums')->andReturn([
-                ['id' => 4, 'code' => 'CURR-X', 'department_name_th' => 'Computer', 'revision_year' => $revisionYear, 'level' => 'bachelor'],
-            ]);
+            : $cmis->shouldReceive('getCurriculums')->andReturn($cmisKnows ? [
+                ['id' => 4, 'code' => 'CURR-X', 'name_th' => 'หลักสูตรวิศวกรรมศาสตรบัณฑิต สาขาวิชาคอมพิวเตอร์ (หลักสูตรปรับปรุง พ.ศ. '.($revisionYear + 543).')',
+                    'department_id' => 103, 'department_name_th' => $department, 'faculty_name_th' => $department === 'Physics' ? 'คณะวิทยาศาสตร์ กำแพงแสน' : 'คณะวิศวกรรมศาสตร์ กำแพงแสน',
+                    'revision_year' => $revisionYear, 'duration_years' => 4, 'total_credits_min' => 134, 'level' => 'bachelor'],
+            ] : []);
         Schema::create('student_statuses', function (Blueprint $table): void {
             $table->id();
             $table->string('status_name');
@@ -199,12 +266,12 @@ class StudentWarehouseSyncTest extends TestCase
             'database.connections.advisor_dw_sync' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'host' => 'configured-for-test'],
         ]);
         DB::connection('advisor_dw_sync')->unprepared("
-            CREATE TABLE dim_department (department_key INTEGER PRIMARY KEY, department_code TEXT, department_name_th TEXT);
-            INSERT INTO dim_department VALUES (1, 'E06', 'Civil'), (2, 'E29', 'Computer');
-            CREATE TABLE dim_curriculum (curriculum_key INTEGER PRIMARY KEY, curriculum_code TEXT, curriculum_year INT, curriculum_year_short INT, department_key INT);
-            INSERT INTO dim_curriculum VALUES (1, 'E06-2560', 2560, 60, 1), (2, 'E29-2565', 2565, 65, 2);
-            CREATE TABLE dim_grade (grade_key INTEGER PRIMARY KEY, grade_letter TEXT);
-            INSERT INTO dim_grade VALUES (1, 'A'), (2, 'B+'), (3, 'B'), (4, 'C+'), (5, 'C'), (6, 'D+'), (7, 'D'), (8, 'F'), (9, 'W'), (10, 'P'), (11, 'S');
+            CREATE TABLE dim_department (department_key INTEGER PRIMARY KEY, department_code TEXT, department_name_th TEXT, department_initials_th TEXT, faculty_name TEXT);
+            INSERT INTO dim_department VALUES (1, 'E06', 'Civil', NULL, NULL), (2, 'E29', 'Computer', 'วศ.คอม', 'วิศวกรรมศาสตร์ กำแพงแสน');
+            CREATE TABLE dim_curriculum (curriculum_key INTEGER PRIMARY KEY, curriculum_code TEXT, curriculum_name_th TEXT, curriculum_short_name TEXT, curriculum_year INT, curriculum_year_short INT, duration_years INT, total_credits INT, department_key INT);
+            INSERT INTO dim_curriculum VALUES (1, 'E06-2560', 'Civil 60', 'Civil 60', 2560, 60, 4, 150, 1), (2, 'E29-2565', 'Computer 65', 'วศ.คอม 65', 2565, 65, 4, 134, 2);
+            CREATE TABLE dim_grade (grade_key INTEGER PRIMARY KEY, grade_letter TEXT, grade_point REAL, is_pass INT, counts_in_gpa INT, is_withdrawn INT);
+            INSERT INTO dim_grade VALUES (1, 'A', 4, 1, 1, 0), (2, 'B+', 3.5, 1, 1, 0), (3, 'B', 3, 1, 1, 0), (4, 'C+', 2.5, 1, 1, 0), (5, 'C', 2, 1, 1, 0), (6, 'D+', 1.5, 1, 1, 0), (7, 'D', 1, 1, 1, 0), (8, 'F', 0, 0, 1, 0), (9, 'W', NULL, 0, 0, 1), (10, 'P', NULL, 1, 0, 0), (11, 'S', NULL, 1, 0, 0);
             CREATE TABLE dim_student (student_key INTEGER PRIMARY KEY, student_code TEXT, first_name TEXT, last_name TEXT, gender TEXT, cohort_year INT, admission_year INT, education_level TEXT);
             INSERT INTO dim_student VALUES (1, '6600000001', 'Old', 'Name', 'F', 66, 2566, 'ปริญญาตรี'), (3, '6600000003', 'C', 'Three', 'M', 66, 2566, 'ปริญญาตรี');
             CREATE TABLE dim_advisor (advisor_key INTEGER PRIMARY KEY, advisor_code TEXT, academic_title TEXT, full_name_th TEXT, department_key INT);

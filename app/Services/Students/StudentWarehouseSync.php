@@ -16,8 +16,9 @@ use Illuminate\Support\Facades\DB;
  * fact_student_course, fact_student_term_snapshot and fact_student_plan are
  * deleted and written again. Students without grades in Education, and
  * everything else in the warehouse, are not touched. The dimension tables only
- * gain rows (a student, advisor, term or subject the warehouse does not know
- * yet), so running it twice gives the same result.
+ * gain rows (a student, advisor, term, subject, grade, department or curriculum
+ * the warehouse does not know yet), so running it twice gives the same result and
+ * an empty warehouse (only the tables) is filled in completely.
  */
 class StudentWarehouseSync
 {
@@ -28,6 +29,15 @@ class StudentWarehouseSync
     private const PASS = ['A', 'B+', 'B', 'C+', 'C', 'D+', 'D', 'P', 'S'];
 
     private const GRADE_POINTS = ['A' => 4.0, 'B+' => 3.5, 'B' => 3.0, 'C+' => 2.5, 'C' => 2.0, 'D+' => 1.5, 'D' => 1.0, 'F' => 0.0];
+
+    /** The grade scale of the warehouse: key, letter, point, is_pass, counts_in_gpa, is_withdrawn. */
+    private const GRADE_SCALE = [
+        [0, 'NONE', null, 0, 0, 0], [1, 'A', 4.00, 1, 1, 0], [2, 'B+', 3.50, 1, 1, 0], [3, 'B', 3.00, 1, 1, 0],
+        [4, 'C+', 2.50, 1, 1, 0], [5, 'C', 2.00, 1, 1, 0], [6, 'D+', 1.50, 1, 1, 0], [7, 'D', 1.00, 1, 1, 0],
+        [8, 'F', 0.00, 0, 1, 0], [9, 'W', null, 0, 0, 1], [10, 'P', null, 1, 0, 0], [11, 'S', null, 1, 0, 0],
+        [12, 'U', null, 0, 0, 0], [13, 'NP', null, 0, 0, 0], [14, 'I', null, 0, 0, 0], [15, 'OPEN', null, 0, 0, 0],
+        [16, 'UNK', null, 0, 0, 0],
+    ];
 
     /** @var array<int, array>|null CMIS curricula by id, asked for once and only when a new student needs one */
     private ?array $cmisCurricula = null;
@@ -49,9 +59,13 @@ class StudentWarehouseSync
         $statusNames = DB::table('student_statuses')->pluck('status_name', 'id');
 
         $grades = $db->table('dim_grade')->pluck('grade_key', 'grade_letter')->all();
+        $newGrades = $this->missingGrades($grades, $db->table('dim_grade')->pluck('grade_letter', 'grade_key')->all());
+        foreach ($newGrades as $row) {
+            $grades[$row['grade_letter']] = $row['grade_key'];
+        }
         $curricula = $db->table('dim_curriculum')->get()->keyBy('curriculum_key');
         $curriculumKeys = $curricula->pluck('curriculum_key', 'curriculum_code')->all();
-        $departmentKeys = $db->table('dim_department')->pluck('department_key', 'department_name_th')->all();
+        $departments = $db->table('dim_department')->get()->keyBy('department_key');
         $unmatched = [];
         $warehouseStudents = $db->table('dim_student')->get()->keyBy('student_code');
         $admissions = $db->table('fact_student_admissions')->get()->keyBy('student_key');
@@ -70,8 +84,10 @@ class StudentWarehouseSync
             'term' => (int) $db->table('dim_academic_term')->max('term_key'),
             'subject' => (int) $db->table('dim_subject')->max('subject_key'),
             'advisor' => (int) $db->table('dim_advisor')->max('advisor_key'),
+            'department' => (int) $departments->max('department_key'),
+            'curriculum' => (int) $curricula->max('curriculum_key'),
         ];
-        $new = ['students' => [], 'admissions' => [], 'terms' => [], 'subjects' => [], 'advisors' => []];
+        $new = ['grades' => $newGrades, 'departments' => [], 'curricula' => [], 'students' => [], 'admissions' => [], 'terms' => [], 'subjects' => [], 'advisors' => []];
         $facts = ['course' => [], 'snapshot' => [], 'plan' => []];
         $synced = [];
         $stats = ['students' => 0, 'new_students' => 0, 'no_attempts' => 0, 'skipped_no_curriculum' => 0];
@@ -88,7 +104,7 @@ class StudentWarehouseSync
             $existing = $warehouseStudents[$code] ?? null;
             $curriculumKey = $existing !== null && isset($admissions[$existing->student_key])
                 ? (int) $admissions[$existing->student_key]->curriculum_key
-                : $this->curriculumKeyOf($student, $curricula, $curriculumKeys, $departmentKeys);
+                : $this->curriculumKeyOf($student, $curricula, $curriculumKeys, $departments, $next, $new);
             if ($curriculumKey === null) {
                 $stats['skipped_no_curriculum']++;
                 $unmatched[(string) ($student->curriculum_code ?: 'curriculum_id '.$student->curriculum_id)] = true;
@@ -162,6 +178,7 @@ class StudentWarehouseSync
 
         $stats += [
             'course_rows' => count($facts['course']), 'snapshots' => count($facts['snapshot']), 'plan_rows' => count($facts['plan']),
+            'new_grades' => count($new['grades']), 'new_departments' => count($new['departments']), 'new_curricula' => count($new['curricula']),
             'new_subjects' => count($new['subjects']), 'new_advisors' => count($new['advisors']), 'new_terms' => count($new['terms']),
         ];
         if (! $dryRun) {
@@ -174,9 +191,14 @@ class StudentWarehouseSync
     /**
      * The curriculum of the warehouse for a student it does not know yet: the one of the same
      * department (by name) and revision year that CMIS gives for the curriculum of the student.
-     * A curriculum code listed in advisor_warehouse.curriculum_codes decides first.
+     * A curriculum code listed in advisor_warehouse.curriculum_codes decides first. When the
+     * warehouse has no such curriculum (or department) it is added from what CMIS says; when
+     * it has more than one, the student cannot be placed.
+     *
+     * @param  Collection<int, object>  $curricula  gains the curriculum it adds
+     * @param  Collection<int, object>  $departments  gains the department it adds
      */
-    private function curriculumKeyOf(Student $student, Collection $curricula, array $curriculumKeys, array $departmentKeys): ?int
+    private function curriculumKeyOf(Student $student, Collection &$curricula, array &$curriculumKeys, Collection &$departments, array &$next, array &$new): ?int
     {
         $listed = config('advisor_warehouse.curriculum_codes')[$student->curriculum_code] ?? null;
         if ($listed !== null) {
@@ -185,16 +207,60 @@ class StudentWarehouseSync
 
         $this->cmisCurricula ??= array_column(array_filter($this->cmis->getCurriculums(), 'is_array'), null, 'id');
         $info = $this->cmisCurricula[(int) $student->curriculum_id] ?? [];
-        $department = $departmentKeys[trim((string) ($info['department_name_th'] ?? ''))] ?? null;
+        $departmentName = trim((string) ($info['department_name_th'] ?? ''));
         $year = isset($info['revision_year']) ? (int) $info['revision_year'] + 543 : null;
-        if ($department === null || $year === null) {
+        if ($departmentName === '' || $year === null) {
             return null;
         }
 
-        $matches = $curricula->filter(fn (object $row): bool => (int) $row->department_key === (int) $department && (int) $row->curriculum_year === $year);
+        $department = $departments->first(fn (object $row): bool => $row->department_name_th === $departmentName);
+        if ($department === null) {
+            $department = (object) ['department_key' => ++$next['department'], 'department_code' => 'D'.($info['department_id'] ?? $next['department']),
+                'department_name_th' => mb_substr($departmentName, 0, 60), 'department_initials_th' => null,
+                'faculty_name' => mb_substr(trim((string) preg_replace('/^คณะ/u', '', (string) ($info['faculty_name_th'] ?? ''))), 0, 60) ?: null];
+            $department->department_code = mb_substr($department->department_code, 0, 10);
+            $departments[$department->department_key] = $department;
+            $new['departments'][] = (array) $department;
+        }
 
-        // Two curricula of the same department and year cannot be told apart.
-        return $matches->count() === 1 ? (int) $matches->first()->curriculum_key : null;
+        $matches = $curricula->filter(fn (object $row): bool => (int) $row->department_key === (int) $department->department_key && (int) $row->curriculum_year === $year);
+        if ($matches->count() > 1) {
+            return null; // two curricula of the same department and year cannot be told apart
+        }
+        if ($matches->count() === 1) {
+            return (int) $matches->first()->curriculum_key;
+        }
+
+        $label = $department->department_initials_th ?: $department->department_name_th;
+        $curriculum = (object) ['curriculum_key' => ++$next['curriculum'], 'curriculum_code' => mb_substr($department->department_code.'-'.$year, 0, 20),
+            'curriculum_name_th' => mb_substr(trim((string) preg_replace('/\s*\(.*\)\s*$/u', '', (string) ($info['name_th'] ?? ''))) ?: $departmentName, 0, 150),
+            'curriculum_short_name' => mb_substr($label.' '.($year % 100), 0, 50), 'curriculum_year' => $year, 'curriculum_year_short' => $year % 100,
+            'duration_years' => (int) ($info['duration_years'] ?? 4) ?: 4, 'total_credits' => isset($info['total_credits_min']) ? (int) $info['total_credits_min'] : null,
+            'department_key' => (int) $department->department_key];
+        $curricula[$curriculum->curriculum_key] = $curriculum;
+        $curriculumKeys[$curriculum->curriculum_code] = $curriculum->curriculum_key;
+        $new['curricula'][] = (array) $curriculum;
+
+        return $curriculum->curriculum_key;
+    }
+
+    /**
+     * The rows of the grade scale the warehouse lacks.
+     *
+     * @param  array<string, int>  $keysByLetter
+     * @param  array<int, string>  $lettersByKey
+     * @return list<array<string, mixed>>
+     */
+    private function missingGrades(array $keysByLetter, array $lettersByKey): array
+    {
+        $rows = [];
+        foreach (self::GRADE_SCALE as [$key, $letter, $point, $pass, $counts, $withdrawn]) {
+            if (! isset($keysByLetter[$letter]) && ! isset($lettersByKey[$key])) {
+                $rows[] = ['grade_key' => $key, 'grade_letter' => $letter, 'grade_point' => $point, 'is_pass' => $pass, 'counts_in_gpa' => $counts, 'is_withdrawn' => $withdrawn];
+            }
+        }
+
+        return $rows;
     }
 
     /** Attempts with an 8-digit course code and a term: the only ones the warehouse can hold. */
@@ -380,6 +446,9 @@ class StudentWarehouseSync
                     $db->table($table)->whereIn('student_key', $keys)->delete();
                 }
             }
+            $insert('dim_grade', $new['grades']);
+            $insert('dim_department', $new['departments']);
+            $insert('dim_curriculum', $new['curricula']);
             $insert('dim_advisor', $new['advisors']);
             $insert('dim_academic_term', $new['terms']);
             $insert('dim_student', $new['students']);

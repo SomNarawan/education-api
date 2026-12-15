@@ -41,7 +41,7 @@ class SyncStudentWarehouse extends Command
             $this->line(sprintf('  %-24s %d', $name, $count));
         }
         if ($unmatched !== []) {
-            $this->warn('No curriculum of student_dw matches: '.implode(', ', $unmatched).'. Add the pair to ADVISOR_DW_CURRICULUM_MAP.');
+            $this->warn('These curricula of Education could not be placed in student_dw (CMIS gives no department and year for them, or student_dw has several of the same department and year): '.implode(', ', $unmatched).'. Add the pair to ADVISOR_DW_CURRICULUM_MAP.');
         }
 
         return self::SUCCESS;
