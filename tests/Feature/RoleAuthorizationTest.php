@@ -34,6 +34,7 @@ class RoleAuthorizationTest extends TestCase
     {
         $endpoints = [
             ['POST', '/api/students'],
+            ['POST', '/api/students/restore'],
             ['DELETE', '/api/students/1'],
             ['DELETE', '/api/students/1/grades'],
             ['GET', '/api/students/create-form-options'],

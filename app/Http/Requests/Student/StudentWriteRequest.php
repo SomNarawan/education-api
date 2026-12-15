@@ -5,6 +5,7 @@ namespace App\Http\Requests\Student;
 use App\Constants\Status;
 use App\Contracts\CmisApi;
 use App\Helpers\ApiResponse;
+use App\Models\Student;
 use App\Rules\ValidStudyPlan;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -14,6 +15,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 class StudentWriteRequest extends FormRequest
 {
+    /** Tells the client that the code can be brought back with POST /api/students/restore. */
+    public const CODE_STUDENT_DELETED = 'STUDENT_DELETED';
+
     public function rules(): array
     {
         $studentId = $this->route('id');
@@ -130,11 +134,39 @@ class StudentWriteRequest extends FormRequest
 
     protected function failedValidation(Validator $validator): void
     {
+        $errors = $validator->errors()->toArray();
+        $code = null;
+
+        // A deleted student keeps their code and ID card but is in no list,
+        // so "already in the system" alone would leave the admin stuck. Only
+        // admins create; an update may come from a student, who is not told.
+        if ($this->isMethod('post')) {
+            foreach (['student_code', 'student_id_card'] as $field) {
+                $deleted = isset($validator->failed()[$field]['Unique'])
+                    ? Student::onlyTrashed()->where($field, $this->input($field))->first()
+                    : null;
+
+                if ($deleted === null) {
+                    continue;
+                }
+
+                $errors[$field] = [__("errors.student.{$field}_deleted", [
+                    'code' => $deleted->student_code,
+                    'name' => "{$deleted->first_name_th} {$deleted->last_name_th}",
+                ])];
+
+                if ($field === 'student_code') {
+                    $code = self::CODE_STUDENT_DELETED;
+                }
+            }
+        }
+
         throw new HttpResponseException(
             ApiResponse::error(
                 __('errors.student.invalid_data'),
                 Response::HTTP_UNPROCESSABLE_ENTITY,
-                $validator->errors()->toArray(),
+                $errors,
+                $code,
             ),
         );
     }

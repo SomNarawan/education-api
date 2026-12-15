@@ -165,6 +165,19 @@ class ImportInsertTest extends TestCase
         $this->assertDatabaseHas('students', ['id' => 50, 'first_name_th' => 'ชื่อใหม่']);
     }
 
+    public function test_a_row_with_a_deleted_students_code_says_to_restore_them(): void
+    {
+        $this->insertStudent(['id' => 50, 'student_code' => '6700000001', 'system_department_id' => 10, 'deleted_at' => now()]);
+
+        $response = $this->importStudents([$this->studentRow(['6700000001'])])
+            ->assertOk()
+            ->assertHeader('X-Import-Failed', '1');
+
+        $result = SimpleXLSX::parseData(file_get_contents($response->baseResponse->getFile()->getPathname()));
+        $row = array_slice($result->rows(1), 2)[0];
+        $this->assertStringContainsString('กรุณากู้คืนก่อนนำเข้า', (string) end($row));
+    }
+
     public function test_the_result_says_what_was_done_with_each_saved_row(): void
     {
         $this->insertStudent(['student_code' => '6700000001', 'system_department_id' => 10]);

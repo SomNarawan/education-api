@@ -49,6 +49,14 @@ use OpenApi\Spec as OA;
 )]
 #[OA\Schema(component: 'StudentUpdateRequest', ref: '#/components/schemas/StudentWriteFields')]
 #[OA\Schema(
+    component: 'RestoreStudentRequest',
+    type: OA\Type::Object,
+    required: ['student_code'],
+    properties: [
+        new OA\Property(property: 'student_code', schema: new OA\Schema(type: OA\Type::String, maxLength: 10)),
+    ],
+)]
+#[OA\Schema(
     component: 'UpdateStudentAdvisorRequest',
     type: OA\Type::Object,
     required: ['study_plan_id', 'teacher_id', 'teacher_full_name', 'assign_student_ids', 'remove_student_ids'],

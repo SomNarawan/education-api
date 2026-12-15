@@ -68,6 +68,16 @@ use OpenApi\Spec as OA;
 )]
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{id}', operationId: 'getStudent', summary: 'Get student details', tags: ['Students'], errors: [401, 403, 404])]
 #[ApiOperation(method: null, methods: [OA\HttpMethod::Put, OA\HttpMethod::Patch], path: '/api/students/{id}', operationId: 'updateStudent{method}', summary: 'Update a student', tags: ['Students'], requestSchema: 'StudentUpdateRequest', errors: [401, 403, 404, 422])]
+#[ApiOperation(
+    method: OA\HttpMethod::Post,
+    path: '/api/students/restore',
+    operationId: 'restoreStudent',
+    summary: 'Restore a deleted student by student code',
+    tags: ['Students'],
+    requestSchema: 'RestoreStudentRequest',
+    errors: [401, 403, 404, 422],
+    description: 'Creating a student with the code of a deleted one fails with code STUDENT_DELETED; this brings that student back with their notes and grades.',
+)]
 #[ApiOperation(method: OA\HttpMethod::Delete, path: '/api/students/{id}', operationId: 'deleteStudent', summary: 'Delete a student', tags: ['Students'], errors: [401, 403, 404])]
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{id}/academic-overview', operationId: 'getStudentAcademicOverview', summary: 'Get the student academic overview JSON', tags: ['Student Academic Data'], errors: [401, 403, 404])]
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{id}/unattempted-courses', operationId: 'getStudentUnattemptedCourses', summary: 'Get curriculum courses not yet attempted', tags: ['Student Academic Data'], errors: [401, 403, 404])]

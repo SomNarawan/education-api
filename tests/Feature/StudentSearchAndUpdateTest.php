@@ -89,6 +89,48 @@ class StudentSearchAndUpdateTest extends TestCase
         }
     }
 
+    public function test_creating_with_a_deleted_students_code_says_they_can_be_restored(): void
+    {
+        $this->deleteJson('/api/students/1')->assertOk();
+
+        $this->postJson('/api/students', ['student_code' => '6500000001', 'student_id_card' => '1100000000001'])
+            ->assertUnprocessable()
+            ->assertJsonPath('code', 'STUDENT_DELETED')
+            ->assertJsonPath('errors.student_code.0', 'รหัสนิสิต 6500000001 เป็นของ สมชาย ใจดี ซึ่งถูกลบไปแล้ว')
+            ->assertJsonPath('errors.student_id_card.0', 'เลขประจำตัวประชาชนนี้เป็นของ สมชาย ใจดี รหัสนิสิต 6500000001 ซึ่งถูกลบไปแล้ว');
+    }
+
+    public function test_creating_with_the_code_of_a_listed_student_is_a_plain_duplicate(): void
+    {
+        $this->postJson('/api/students', ['student_code' => '6500000001'])
+            ->assertUnprocessable()
+            ->assertJsonMissingPath('code')
+            ->assertJsonPath('errors.student_code.0', 'รหัสนิสิตนี้มีอยู่ในระบบแล้ว');
+    }
+
+    public function test_a_deleted_student_is_restored_with_their_notes(): void
+    {
+        DB::table('notes')->insert([
+            'id' => 1, 'student_id' => 1, 'note_type_id' => 1, 'created_by' => 'author', 'created_at' => now(),
+        ]);
+        $this->deleteJson('/api/students/1')->assertOk();
+
+        $this->postJson('/api/students/restore', ['student_code' => '6500000001'])
+            ->assertOk()
+            ->assertJsonPath('data.id', 1)
+            ->assertJsonPath('data.phone', '0812345678');
+
+        $this->getJson('/api/students/1')->assertOk();
+        $this->getJson('/api/notes?student_id=1')->assertOk()->assertJsonCount(1, 'data');
+    }
+
+    public function test_only_a_deleted_student_can_be_restored(): void
+    {
+        foreach (['6500000001', '9999999999'] as $code) {
+            $this->postJson('/api/students/restore', ['student_code' => $code])->assertNotFound();
+        }
+    }
+
     public function test_update_refuses_an_empty_department(): void
     {
         $this->patchJson('/api/students/1', ['system_department_id' => null])

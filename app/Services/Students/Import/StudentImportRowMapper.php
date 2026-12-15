@@ -273,6 +273,9 @@ class StudentImportRowMapper
             'min' => ':attribute ต้องไม่น้อยกว่า :min',
             'in' => ':attribute ไม่อยู่ในตัวเลือกที่กำหนด',
             'unique' => ':attribute มีอยู่ในระบบแล้ว',
+            // A row with the code of a student in the system updates them, so
+            // the only code still taken is a deleted student's.
+            'student_code.unique' => __('errors.import.student_code_deleted'),
         ];
     }
 
