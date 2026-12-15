@@ -43,8 +43,10 @@ services:
       # background on the database queue (jobs/failed_jobs tables, created by
       # `php artisan migrate`); the worker runs inside this container (see
       # docker/api/start.sh) so it shares storage and the file cache's locks.
-      # An import has no time limit, so a job is only handed out again if it
-      # has been reserved for longer than DB_QUEUE_RETRY_AFTER seconds.
+      # A grade import is stopped after 30 minutes (ProcessGradeImport::$timeout,
+      # enforced through pcntl, see Dockerfile.api). A job still reserved after
+      # DB_QUEUE_RETRY_AFTER seconds is handed out again, so keep it longer
+      # than that timeout.
       SESSION_DRIVER: file
       CACHE_STORE: file
       QUEUE_CONNECTION: database

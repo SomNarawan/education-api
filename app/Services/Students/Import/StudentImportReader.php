@@ -3,6 +3,7 @@
 namespace App\Services\Students\Import;
 
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Shuchkin\SimpleXLSX;
 
@@ -44,10 +45,10 @@ class StudentImportReader
         $xlsx = SimpleXLSX::parse($file->getRealPath());
 
         if ($xlsx === false) {
+            Log::warning('Student import file could not be read as xlsx', ['error' => SimpleXLSX::parseError()]);
+
             throw ValidationException::withMessages([
-                'file' => __('errors.import.student_file_unreadable', [
-                    'error' => SimpleXLSX::parseError(),
-                ]),
+                'file' => __('errors.import.student_file_unreadable'),
             ]);
         }
 
@@ -74,15 +75,11 @@ class StudentImportReader
             ]);
         }
 
-        if (count($rows[1]) !== count(StudentImportLayout::HEADERS)) {
-            throw ValidationException::withMessages([
-                'file' => __('errors.import.student_header_invalid'),
-            ]);
-        }
-
+        // Columns after the template's last one are never read (sourceRow()
+        // drops them), so a note column added at the end does not fail the file.
         $actualHeaders = array_map(
             fn (mixed $header) => rtrim(trim((string) $header), '*'),
-            $rows[1],
+            array_slice($rows[1], 0, count(StudentImportLayout::HEADERS)),
         );
 
         if ($actualHeaders !== StudentImportLayout::HEADERS) {

@@ -11,6 +11,7 @@ return new class extends TableMigration
     {
         $table->id();
         $table->date('reference_date');
+        $table->boolean('is_international')->default(false);
         $table->unsignedSmallInteger('academic_year')->nullable();
         $table->string('term_code', 20)->nullable();
         $table->string('term_name_th', 100)->nullable();

@@ -10,6 +10,8 @@ use Throwable;
 
 class StudentAcademicPeriodSynchronizer
 {
+    private const FAILED_STUDENTS_SHOWN = 20;
+
     public function __construct(
         private readonly StudentAcademicPeriodPreviewService $previewService,
         private readonly EligibleStudentQuery $students,
@@ -89,9 +91,7 @@ class StudentAcademicPeriodSynchronizer
                 'failed_count' => $counts['failed'],
                 'status' => $status,
                 'updated_by' => $actor,
-                'error_message' => $counts['failed'] > 0
-                    ? 'นิสิตบางรายการมีปีการศึกษาที่เข้าเรียนไม่ถูกต้อง'
-                    : null,
+                'error_message' => $this->invalidEntryYearMessage($counts['failed_students']),
             ]);
         } catch (Throwable $exception) {
             $history->update([
@@ -107,6 +107,25 @@ class StudentAcademicPeriodSynchronizer
         return $this->outcome($history->refresh());
     }
 
+    /**
+     * Names the students whose entry year gives no study year (0 or after
+     * the academic year), the first 20 of them.
+     *
+     * @param  list<string>  $students
+     */
+    private function invalidEntryYearMessage(array $students): ?string
+    {
+        if ($students === []) {
+            return null;
+        }
+
+        $shown = array_slice($students, 0, self::FAILED_STUDENTS_SHOWN);
+        $more = count($students) - count($shown);
+
+        return 'ปีการศึกษาที่เข้าไม่ถูกต้อง '.count($students).' คน: '.implode(', ', $shown)
+            .($more > 0 ? ' และอีก '.$more.' คน' : '');
+    }
+
     private function outcome(
         StudentAcademicPeriodSync $history,
         ?Throwable $exception = null,
@@ -117,7 +136,7 @@ class StudentAcademicPeriodSynchronizer
     private function updateStudents(array $group): array
     {
         return DB::transaction(function () use ($group): array {
-            $counts = ['updated' => 0, 'skipped' => 0, 'failed' => 0];
+            $counts = ['updated' => 0, 'skipped' => 0, 'failed' => 0, 'failed_students' => []];
 
             $this->students->builder($group['is_international'])
                 ->orderBy('id')
@@ -129,6 +148,7 @@ class StudentAcademicPeriodSynchronizer
                         );
                         if ($studyYear === null) {
                             $counts['failed']++;
+                            $counts['failed_students'][] = $student->student_code.' (ปีที่เข้า '.((int) $student->entry_year > 0 ? (int) $student->entry_year + 543 : 'ไม่ระบุ').')';
 
                             continue;
                         }

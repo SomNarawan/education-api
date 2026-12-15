@@ -20,6 +20,10 @@ return [
     'import' => [
         'history_loaded' => 'โหลดประวัติการนำเข้าข้อมูลสำเร็จ',
         'grade_queued' => 'เพิ่มงานนำเข้าผลการเรียนลงในคิวแล้ว',
+        'student_row_created' => 'เพิ่มนิสิตใหม่',
+        'student_row_updated' => 'อัปเดตข้อมูลนิสิตเดิม',
+        'student_row_moved' => 'อัปเดตข้อมูลนิสิตเดิม และย้ายจาก :from ไปที่ :to',
+        'student_placement' => 'ภาควิชา:department / :curriculum / :study_plan',
     ],
 
     'grade_calculation' => [
@@ -71,6 +75,8 @@ return [
     'sync' => [
         'history_loaded' => 'โหลดประวัติการซิงก์สำเร็จ',
         'completed' => 'ซิงก์ข้อมูลสำเร็จ',
+        'partially_completed' => 'ซิงก์ข้อมูลสำเร็จบางส่วน',
+        'not_completed' => 'ซิงก์ข้อมูลไม่สำเร็จ',
     ],
 
     'organization' => [
@@ -91,6 +97,7 @@ return [
         'created' => 'เพิ่มข้อมูลนิสิตสำเร็จ',
         'updated' => 'แก้ไขข้อมูลนิสิตสำเร็จ',
         'deleted' => 'ลบข้อมูลนิสิตสำเร็จ',
+        'restored' => 'กู้คืนข้อมูลนิสิตสำเร็จ',
         'academic_overview_loaded' => 'โหลดภาพรวมการศึกษาของนิสิตสำเร็จ',
         'unattempted_courses_loaded' => 'โหลดรายวิชาที่ยังไม่ได้ลงทะเบียนสำเร็จ',
         'enrollment_loaded' => 'โหลดข้อมูลการลงทะเบียนสำเร็จ',

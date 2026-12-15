@@ -225,7 +225,10 @@ class AdvisorHistoryService
         try {
             $payload = $this->plans[$planId] ?? $this->studyPlans->getLegacyCourses($studentCode);
 
-            return $payload === null ? null : $this->studyPlanPayload->selected($payload, $planId);
+            return $payload === null ? null : $this->withCreditUnits(
+                $this->studyPlanPayload->selected($payload, $planId),
+                $planId,
+            );
         } catch (JsonException) {
             return null;
         }
@@ -591,6 +594,7 @@ class AdvisorHistoryService
                     'semester_year_be' => isset($slot['plan_year_be']) ? (int) $slot['plan_year_be'] : null,
                     'grade_letter' => $this->failedGrades($failures, $slot),
                     'enrollment_type' => $unit, 'credit' => $uncertain ? null : round($need - $got, 2),
+                    'credit_unit' => $slot['credit_unit'] ?? 'credits',
                 ];
                 if ($uncertain) {
                     $row['unit_unknown'] = true;
@@ -691,11 +695,33 @@ class AdvisorHistoryService
         return false;
     }
 
+    /** A passing grade. The unit of the registration decides what it can fill: an audit S fills no plan slot (see standing()). */
     private function isPassed(array $attempt): bool
     {
         $letters = array_map('trim', explode(',', strtoupper((string) ($attempt['grade_letter'] ?? ''))));
 
         return in_array(end($letters), self::PASS_GRADES, true);
+    }
+
+    /** Marks the plan rows of requirements counted in hours, such as training. */
+    private function withCreditUnits(array $plan, int $planId): array
+    {
+        if (! is_array($plan['data'] ?? null)) {
+            return $plan;
+        }
+
+        try {
+            $hourNodeIds = $this->studyPlans->hourRequirementNodeIds($planId);
+        } catch (JsonException|LockTimeoutException) {
+            $hourNodeIds = [];
+        }
+
+        $plan['data'] = array_map(fn (mixed $row): mixed => is_array($row) ? [
+            ...$row,
+            'credit_unit' => in_array((int) ($row['curriculum_structure_node_id'] ?? 0), $hourNodeIds, true) ? 'hours' : 'credits',
+        ] : $row, $plan['data']);
+
+        return $plan;
     }
 
     /** Credit-weighted GPAX of every graded attempt up to and including the term. */
@@ -759,7 +785,7 @@ class AdvisorHistoryService
     {
         return ['pending_courses' => $pending,
             'pending_count' => $pending === null ? null : count($pending),
-            'pending_credits' => $pending === null ? null : array_sum(array_map(fn (array $course): float => AdvisorPlanUnits::normalize($course['enrollment_type'] ?? null) === 'credit' ? (float) ($course['credit'] ?? 0) : 0, $pending))];
+            'pending_credits' => $pending === null ? null : AdvisorSummaryService::pendingCredits($pending)];
     }
 
     /** All semesters count toward their academic year; no semester-code allowlist. */

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Auth\AuthContext;
+use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\DownloadStudentImportTemplateRequest;
 use App\Http\Requests\Student\ImportStudentsRequest;
@@ -25,14 +26,11 @@ class StudentImportController extends Controller
             $request->file('file'),
             (int) $validated['system_department_id'],
             (int) $validated['curriculum_id'],
-            $validated['curriculum_code'],
             (int) $validated['study_plan_id'],
-            $validated['study_plan_name_th'],
-            (bool) $validated['is_international'],
             $auth->actorOr('unknown'),
         );
 
-        return response()->download(
+        return ApiResponse::download(
             $result['absolute_path'],
             $result['download_name'],
             [
@@ -41,6 +39,7 @@ class StudentImportController extends Controller
                 'X-Import-Total' => (string) $result['import']->total_count,
                 'X-Import-Success' => (string) $result['import']->success_count,
                 'X-Import-Failed' => (string) $result['import']->failed_count,
+                'X-Import-Moved' => (string) $result['moved_count'],
             ],
         );
     }
@@ -53,7 +52,7 @@ class StudentImportController extends Controller
             (int) $request->validated('curriculum_id'),
         );
 
-        return response()->download(
+        return ApiResponse::download(
             $templatePath,
             self::TEMPLATE_FILE_NAME,
             ['Content-Type' => self::XLSX_CONTENT_TYPE],

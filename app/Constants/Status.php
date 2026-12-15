@@ -20,6 +20,9 @@ final class Status
 
     public const PARTIAL_SUCCESS = 'partial_success';
 
+    /** Waiting in the queue for a worker. */
+    public const QUEUED = 'queued';
+
     public const PROCESSING = 'processing';
 
     public const COMPLETED = 'completed';

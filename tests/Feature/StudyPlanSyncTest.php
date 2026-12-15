@@ -5,11 +5,15 @@ namespace Tests\Feature;
 use App\Contracts\CmisApi;
 use App\Models\Sync;
 use App\Services\Auth\JwtIssuer;
+use App\Services\External\CmisNotFoundException;
+use App\Services\External\CmisRequestException;
+use App\Services\StudyPlans\StudentStudyPlanService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Mockery\MockInterface;
+use RuntimeException;
 use Tests\Concerns\BuildsSchoolRecords;
 use Tests\TestCase;
 
@@ -55,7 +59,7 @@ class StudyPlanSyncTest extends TestCase
 
     public function test_a_changed_plan_is_stored_and_its_students_are_regenerated(): void
     {
-        $this->fakeCmis($this->courses('Programming'));
+        $this->fakeCmis([$this->courses('Programming')]);
 
         $this->sync()
             ->assertOk()
@@ -78,7 +82,7 @@ class StudyPlanSyncTest extends TestCase
 
     public function test_an_unchanged_plan_leaves_the_students_alone(): void
     {
-        $this->fakeCmis($this->courses('Programming'));
+        $this->fakeCmis([$this->courses('Programming')]);
         $this->sync()->assertOk();
         $disk = Storage::disk('local');
         $disk->delete("data/enrollments/{$this->firstStudentId}.json");
@@ -94,7 +98,7 @@ class StudyPlanSyncTest extends TestCase
 
     public function test_a_course_change_on_the_next_sync_rewrites_the_students(): void
     {
-        $this->fakeCmis($this->courses('Programming'), $this->courses('Computer Programming'));
+        $this->fakeCmis([$this->courses('Programming'), $this->courses('Computer Programming')]);
         $this->sync()->assertOk();
 
         $this->sync()
@@ -104,6 +108,27 @@ class StudyPlanSyncTest extends TestCase
         $this->assertSame(
             'Computer Programming',
             json_decode(Storage::disk('local')->get("data/enrollments/{$this->secondStudentId}.json"), true)[0]['course_name'],
+        );
+    }
+
+    public function test_a_category_change_alone_rewrites_the_students(): void
+    {
+        // The course row belongs to node 1, which starts counting hours.
+        $courses = $this->courses('Training');
+        $courses[0]['data'][0]['curriculum_structure_node_id'] = 1;
+        $this->fakeCmis([$courses, $courses], [
+            ['success' => true, 'data' => [['id' => 1, 'requirement_unit' => 'credits']], 'meta' => []],
+            ['success' => true, 'data' => [['id' => 1, 'requirement_unit' => 'hours']], 'meta' => []],
+        ]);
+        $this->sync()->assertOk();
+
+        $this->sync()
+            ->assertOk()
+            ->assertJsonPath('data.updated_count', 2);
+
+        $this->assertSame(
+            'hours',
+            json_decode(Storage::disk('local')->get("data/enrollments/{$this->firstStudentId}.json"), true)[0]['credit_unit'],
         );
     }
 
@@ -118,6 +143,99 @@ class StudyPlanSyncTest extends TestCase
 
         $this->assertFalse(Storage::disk('local')->exists('data/study_plans/42/courses.json'));
         $this->assertSame(0, Sync::query()->where('sync_type', Sync::TYPE_STUDY_PLAN)->count());
+    }
+
+    public function test_a_plan_without_courses_is_refused_and_the_students_keep_theirs(): void
+    {
+        $this->fakeCmis([$this->courses('Programming'), $this->emptyPlan()]);
+        $this->sync()->assertOk()->assertJsonPath('data.plan_changed', true);
+
+        $this->sync()
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'แผนการเรียนใน CMIS ยังไม่มีรายวิชา จึงไม่ได้อัปเดตข้อมูล กรุณาตรวจสอบแผนใน CMIS แล้ว Sync ใหม่');
+
+        $disk = Storage::disk('local');
+        $this->assertSame('Programming', json_decode($disk->get('data/study_plans/42/courses.json'), true)[0]['data'][0]['course_name']);
+        $this->assertSame(
+            'Programming',
+            json_decode($disk->get("data/enrollments/{$this->firstStudentId}.json"), true)[0]['course_name'],
+        );
+        $this->assertSame('failed', Sync::query()->latest('id')->value('status'));
+    }
+
+    public function test_a_changed_plan_without_students_says_it_changed(): void
+    {
+        DB::table('students')->where('study_plan_id', self::PLAN_ID)->update(['study_plan_id' => 99]);
+        $this->fakeCmis([$this->courses('Programming'), $this->courses('Programming')]);
+
+        $this->sync()
+            ->assertOk()
+            ->assertJsonPath('data.updated_count', 0)
+            ->assertJsonPath('data.plan_changed', true);
+
+        $this->sync()->assertOk()->assertJsonPath('data.plan_changed', false);
+    }
+
+    public function test_a_curriculum_cmis_does_not_know_is_refused(): void
+    {
+        $this->mock(CmisApi::class, fn (MockInterface $mock) => $mock->shouldReceive('getCurriculumPlans')
+            ->andThrow(new CmisNotFoundException('CMIS service request failed with status 404')));
+
+        $this->sync()
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'ไม่พบแผนการเรียนที่เลือกในหลักสูตรนี้');
+        $this->assertSame(0, Sync::query()->where('sync_type', Sync::TYPE_STUDY_PLAN)->count());
+    }
+
+    public function test_cmis_down_is_reported_and_kept_in_the_history(): void
+    {
+        $this->mock(CmisApi::class, fn (MockInterface $mock) => $mock->shouldReceive('getCurriculumPlans')
+            ->andThrow(new CmisRequestException('Unable to connect to the CMIS service.')));
+
+        $this->sync()
+            ->assertStatus(500)
+            ->assertJsonPath('message', 'ดึงข้อมูลแผนการเรียนจาก CMIS ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+        $this->assertSame('failed', Sync::query()->where('sync_type', Sync::TYPE_STUDY_PLAN)->latest('id')->value('status'));
+    }
+
+    public function test_cmis_failing_on_the_structure_is_reported_as_cmis(): void
+    {
+        $this->mock(CmisApi::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('getCurriculumPlans')->andReturn([['id' => self::PLAN_ID, 'name_th' => 'แผน']]);
+            $mock->shouldReceive('getCurriculumPlanCourses')->andReturn($this->courses('Programming'));
+            $mock->shouldReceive('getCurriculumCategories')
+                ->andThrow(new CmisRequestException('CMIS service request failed with status 502'));
+        });
+
+        $this->sync()
+            ->assertStatus(500)
+            ->assertJsonPath('message', 'ดึงข้อมูลแผนการเรียนจาก CMIS ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+    }
+
+    public function test_the_message_follows_how_the_students_went(): void
+    {
+        $this->fakeCmis([$this->courses('Programming')]);
+        $this->mock(StudentStudyPlanService::class, fn (MockInterface $mock) => $mock->shouldReceive('saveAndRecalculate')
+            ->andThrow(new RuntimeException('disk full')));
+
+        $this->sync()
+            ->assertOk()
+            ->assertJsonPath('data.status', 'failed')
+            ->assertJsonPath('message', 'ซิงก์ข้อมูลไม่สำเร็จ');
+    }
+
+    public function test_the_sync_list_gives_times_with_their_zone(): void
+    {
+        $this->fakeCmis([$this->courses('Programming')]);
+        $this->sync()->assertOk();
+        $stored = Sync::query()->where('sync_type', Sync::TYPE_STUDY_PLAN)->value('created_at');
+
+        $row = collect($this->withToken($this->adminToken())->getJson('/api/syncs')->assertOk()->json('data'))
+            ->firstWhere('sync_type', Sync::TYPE_STUDY_PLAN);
+
+        // A bare "Y-m-d H:i:s" would be read as the browser's local time.
+        $this->assertSame($stored->toJSON(), $row['created_at']);
+        $this->assertStringEndsWith('Z', $row['updated_at']);
     }
 
     public function test_both_ids_are_required(): void
@@ -135,9 +253,15 @@ class StudyPlanSyncTest extends TestCase
         ]);
     }
 
-    private function fakeCmis(array ...$coursePayloads): void
+    /**
+     * @param  list<array>  $coursePayloads  what CMIS returns on each sync in turn
+     * @param  list<array>|null  $categoryPayloads  likewise for the categories
+     */
+    private function fakeCmis(array $coursePayloads, ?array $categoryPayloads = null): void
     {
-        $this->mock(CmisApi::class, function (MockInterface $mock) use ($coursePayloads): void {
+        $categoryPayloads ??= [['success' => true, 'data' => [['id' => 1, 'code' => 'GE']], 'meta' => []]];
+
+        $this->mock(CmisApi::class, function (MockInterface $mock) use ($coursePayloads, $categoryPayloads): void {
             $mock->shouldReceive('getCurriculumPlans')
                 ->with(self::CURRICULUM_ID)
                 ->andReturn([['id' => self::PLAN_ID, 'name_th' => 'แผนสหกิจศึกษา']]);
@@ -146,8 +270,13 @@ class StudyPlanSyncTest extends TestCase
                 ->andReturn(...$coursePayloads);
             $mock->shouldReceive('getCurriculumCategories')
                 ->with(self::PLAN_ID)
-                ->andReturn(['success' => true, 'data' => [['id' => 1, 'code' => 'GE']], 'meta' => []]);
+                ->andReturn(...$categoryPayloads);
         });
+    }
+
+    private function emptyPlan(): array
+    {
+        return [['curriculum_id' => self::CURRICULUM_ID, 'curriculum_plan_id' => self::PLAN_ID, 'total_credits_min' => 140, 'data' => []]];
     }
 
     private function courses(string $courseName): array

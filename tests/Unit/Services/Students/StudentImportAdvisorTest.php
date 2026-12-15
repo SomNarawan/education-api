@@ -23,6 +23,9 @@ class StudentImportAdvisorTest extends TestCase
     use BuildsSchoolRecords;
     use RefreshDatabase;
 
+    /** Whether the mocked CMIS curriculum 123 is international. */
+    private bool $international = false;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -70,16 +73,7 @@ class StudentImportAdvisorTest extends TestCase
             'กำลังศึกษา',
         ]);
 
-        $result = $service->import(
-            $source,
-            10,
-            123,
-            'CUR-123',
-            99,
-            'แผนปกติ',
-            false,
-            'tester',
-        );
+        $result = $service->import($source, 10, 123, 99, 'tester');
 
         $this->assertSame(1, $result['import']->success_count);
         $this->assertSame(0, $result['import']->failed_count);
@@ -123,6 +117,7 @@ class StudentImportAdvisorTest extends TestCase
                 return $student;
             });
         $this->mock(StudentStudyPlanService::class)->shouldReceive('fetch')->with(99)->andReturn([]);
+        $this->international = true;
         $service = $this->service();
         $row = fn (array $overrides) => array_replace([
             '6600000001', '', 'นาย', 'สมชาย', 'ใจดี', 'Somchai', 'Jaidee', '0812345678',
@@ -136,7 +131,7 @@ class StudentImportAdvisorTest extends TestCase
             $row([0 => '6600000003', 9 => '', 11 => 'Quota', 18 => '']),
         ]);
 
-        $result = $service->import($source, 10, 123, ' CUR-123 ', 99, 'แผนปกติ', true, 'tester');
+        $result = $service->import($source, 10, 123, 99, 'tester');
 
         $workbook = SimpleXLSX::parse($result['absolute_path']);
         $actual = json_encode([
@@ -183,6 +178,12 @@ class StudentImportAdvisorTest extends TestCase
                     ['id' => 1, 'name_th' => 'นาย', 'name_en' => 'Mr.'],
                 ]),
                 ListOfValueType::CurriculumPersonnel => collect([]),
+                ListOfValueType::Curriculums => collect([
+                    ['id' => 123, 'name_th' => 'CUR-123', 'name_en' => 'CUR-123', 'is_international' => $this->international],
+                ]),
+                ListOfValueType::StudyPlans => collect([
+                    ['id' => 99, 'name_th' => 'แผนปกติ', 'name_en' => null],
+                ]),
                 ListOfValueType::AdmissionChannels => collect([
                     ['id' => 2, 'name_th' => 'TCAS', 'name_en' => null],
                 ]),

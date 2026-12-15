@@ -59,7 +59,7 @@ class DataImportController extends Controller
 
         $type = $import->importType?->type ?? 'import';
 
-        return response()->download(
+        return ApiResponse::download(
             $disk->path($path),
             "{$type}_import_result_{$import->id}.xlsx",
             [

@@ -2,6 +2,7 @@
 
 namespace App\Services\Storage;
 
+use Closure;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Storage;
@@ -61,6 +62,26 @@ class LocalJsonFileStore
     public function exists(string $path): bool
     {
         return $this->disk()->exists($path);
+    }
+
+    /**
+     * The numbered files $path($from), $path($from + 1), … up to the first
+     * that does not exist. Checks only those paths, unlike files(), whose
+     * cost grows with everything else stored in the directory.
+     *
+     * @param  Closure(int): string  $path
+     * @return list<string>
+     */
+    public function numberedFiles(Closure $path, int $from = 1): array
+    {
+        $disk = $this->disk();
+        $paths = [];
+
+        for ($number = $from; $disk->exists($path($number)); $number++) {
+            $paths[] = $path($number);
+        }
+
+        return $paths;
     }
 
     /**

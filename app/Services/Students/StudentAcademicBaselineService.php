@@ -41,11 +41,23 @@ class StudentAcademicBaselineService
             fn (array $row): float => $this->termCredits($row),
             $history,
         ));
+        $gpa = is_numeric($latest['gpa'] ?? null)
+            ? (float) $latest['gpa']
+            : $fallback['gpa'];
+        $exact = $student->id === null ? null : $this->attemptTotals((int) $student->id);
+
+        // The stored GPAX is rounded to two places; multiplied back by the
+        // credits it shifts a prediction, so use the unrounded points.
+        if ($exact !== null) {
+            return [
+                'gpa' => $gpa,
+                'gpax' => $exact['points'] / $exact['credits'],
+                'credits' => (int) round($exact['credits']),
+            ];
+        }
 
         return [
-            'gpa' => is_numeric($latest['gpa'] ?? null)
-                ? (float) $latest['gpa']
-                : $fallback['gpa'],
+            'gpa' => $gpa,
             'gpax' => is_numeric($latest['gpax'] ?? null)
                 ? (float) $latest['gpax']
                 : $fallback['gpax'],
@@ -53,6 +65,36 @@ class StudentAcademicBaselineService
                 ? (int) round($credits)
                 : $fallback['credits'],
         ];
+    }
+
+    /**
+     * Grade points and credits of the attempts GPAX counts (credit type with
+     * a grade point), or null when there are none stored.
+     *
+     * @return array{points: float, credits: float}|null
+     */
+    private function attemptTotals(int $studentId): ?array
+    {
+        $payload = $this->jsonFiles->read(StudentDataPaths::gradeAttempts($studentId));
+        $attempts = is_array($payload)
+            ? (array_is_list($payload) ? $payload : ($payload['grade_attempts'] ?? []))
+            : [];
+        $points = 0.0;
+        $credits = 0.0;
+
+        foreach (is_array($attempts) ? $attempts : [] as $attempt) {
+            if (! is_array($attempt)
+                || ($attempt['enrollment_type'] ?? 'credit') !== 'credit'
+                || ! is_numeric($attempt['grade_point'] ?? null)
+                || ! is_numeric($attempt['credit'] ?? null)) {
+                continue;
+            }
+
+            $points += (float) $attempt['grade_point'] * (float) $attempt['credit'];
+            $credits += (float) $attempt['credit'];
+        }
+
+        return $credits > 0 ? ['points' => $points, 'credits' => $credits] : null;
     }
 
     private function termCredits(array $row): float

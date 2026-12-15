@@ -3,6 +3,7 @@
 namespace App\Services\Grades;
 
 use App\Constants\StudySemester;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Shuchkin\SimpleXLSX;
 
@@ -47,6 +48,19 @@ class GradeImportFileReader
         'F' => 0.0,
     ];
 
+    /** Grades without points: pass, not pass, satisfactory, unsatisfactory, withdrawn. */
+    private const NON_POINT_GRADES = ['P', 'NP', 'S', 'U', 'W'];
+
+    /**
+     * Every grade letter a row may have.
+     *
+     * @return list<string>
+     */
+    public static function gradeLetters(): array
+    {
+        return [...array_keys(self::GRADE_POINTS), ...self::NON_POINT_GRADES];
+    }
+
     public function read(string $absolutePath): array
     {
         $result = $this->readWithFailures($absolutePath);
@@ -74,7 +88,9 @@ class GradeImportFileReader
         $xlsx = SimpleXLSX::parse($path);
 
         if ($xlsx === false) {
-            throw new RuntimeException('ไม่สามารถอ่านไฟล์ Excel ได้: '.SimpleXLSX::parseError());
+            Log::warning('Grade import file could not be read as xlsx', ['error' => SimpleXLSX::parseError()]);
+
+            throw new RuntimeException(__('errors.import.file_unreadable'));
         }
 
         return $xlsx->rows(0);
@@ -162,8 +178,7 @@ class GradeImportFileReader
             throw new RuntimeException("แถว {$rowNumber}: รหัสวิชาไม่ถูกต้อง");
         }
 
-        if (! array_key_exists($grade, self::GRADE_POINTS)
-            && ! in_array($grade, ['P', 'NP', 'S', 'U', 'W'], true)) {
+        if (! in_array($grade, self::gradeLetters(), true)) {
             throw new RuntimeException("แถว {$rowNumber}: เกรด {$grade} ไม่รองรับ");
         }
 
@@ -176,7 +191,7 @@ class GradeImportFileReader
         return [
             'student_code' => str_pad($studentCode, 10, '0', STR_PAD_LEFT),
             'course_code' => str_pad($courseCode, 8, '0', STR_PAD_LEFT),
-            'enrollment_type' => $this->enrollmentType($value('registration_type')),
+            'enrollment_type' => $this->enrollmentType($value('registration_type'), $rowNumber),
             'section' => $value('section'),
             'grade_letter' => $grade,
             'grade_point' => self::GRADE_POINTS[$grade] ?? null,
@@ -225,9 +240,21 @@ class GradeImportFileReader
         throw new RuntimeException("แถว {$rowNumber}: ปีการศึกษาไม่ถูกต้อง");
     }
 
-    private function enrollmentType(string $value): string
+    /**
+     * C counts toward credits and GPA, A is audit. Anything else is refused:
+     * a mistyped audit row would otherwise count toward GPA.
+     */
+    private function enrollmentType(string $value, int $rowNumber): string
     {
-        return in_array(strtoupper(trim($value)), ['A', 'AUDIT'], true) ? 'audit' : 'credit';
+        return match (strtoupper(trim($value))) {
+            'C', 'CREDIT' => 'credit',
+            'A', 'AUDIT' => 'audit',
+            default => throw new RuntimeException(
+                $value === ''
+                    ? "แถว {$rowNumber}: กรุณาระบุประเภท (C หรือ A)"
+                    : "แถว {$rowNumber}: ประเภท {$value} ไม่รองรับ ใช้ C (นับหน่วยกิต) หรือ A (Audit)",
+            ),
+        };
     }
 
     private function normalizeHeader(mixed $value): string

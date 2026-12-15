@@ -6,6 +6,11 @@ use App\Constants\Status;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
+/**
+ * The drop-down choices arrive as ids only. The department is checked here;
+ * the curriculum and plan are checked against CMIS by StudentImportSelection,
+ * which also supplies the values saved on each student.
+ */
 class ImportStudentsRequest extends FormRequest
 {
     public function rules(): array
@@ -18,10 +23,7 @@ class ImportStudentsRequest extends FormRequest
                 Rule::exists('system_departments', 'id')->where('status', Status::ACTIVE),
             ],
             'curriculum_id' => ['required', 'integer', 'min:1'],
-            'curriculum_code' => ['required', 'string', 'max:255'],
-            'is_international' => ['required', 'boolean'],
             'study_plan_id' => ['required', 'integer', 'min:1'],
-            'study_plan_name_th' => ['required', 'string', 'max:255'],
         ];
     }
 
@@ -38,11 +40,9 @@ class ImportStudentsRequest extends FormRequest
             'curriculum_id.required' => 'กรุณาเลือกหลักสูตร',
             'curriculum_id.integer' => 'หลักสูตรไม่ถูกต้อง',
             'curriculum_id.min' => 'หลักสูตรไม่ถูกต้อง',
-            'curriculum_code.required' => 'กรุณาระบุรหัสหลักสูตร',
             'study_plan_id.required' => 'กรุณาเลือกแผนการเรียน',
             'study_plan_id.integer' => 'แผนการเรียนไม่ถูกต้อง',
             'study_plan_id.min' => 'แผนการเรียนไม่ถูกต้อง',
-            'study_plan_name_th.required' => 'กรุณาระบุชื่อแผนการเรียน',
         ];
     }
 }

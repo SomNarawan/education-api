@@ -7,6 +7,8 @@ use App\Contracts\CmisApi;
 use App\Exceptions\StudyPlanSyncException;
 use App\Models\Student;
 use App\Models\Sync;
+use App\Services\External\CmisNotFoundException;
+use App\Services\External\CmisRequestException;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
@@ -44,7 +46,18 @@ class StudyPlanSyncService
 
     private function run(int $curriculumId, int $studyPlanId, string $actor): Sync
     {
-        $planName = $this->planName($curriculumId, $studyPlanId);
+        try {
+            $planName = $this->planName($curriculumId, $studyPlanId);
+        } catch (CmisNotFoundException) {
+            // CMIS answers 404 for a curriculum it does not know.
+            throw new StudyPlanSyncException(__('errors.sync.study_plan_not_in_curriculum'));
+        } catch (CmisRequestException $exception) {
+            // Keep a failed run in the history: CMIS was down, not the choice wrong.
+            Sync::start(Sync::TYPE_STUDY_PLAN, $actor)->markAsFailed($exception->getMessage(), $actor);
+
+            throw $exception;
+        }
+
         $sync = Sync::start(Sync::TYPE_STUDY_PLAN, $actor);
 
         try {
@@ -55,10 +68,13 @@ class StudyPlanSyncService
                 'โครงสร้างหลักสูตร: '.($result['categories_changed'] ? 'มีการเปลี่ยนแปลง' : 'เป็นปัจจุบันแล้ว'),
             ];
 
-            if (! $result['courses_changed']) {
+            // The categories say which requirements count hours, which the
+            // generated grade files carry, so a change there regenerates too.
+            if (! $result['courses_changed'] && ! $result['categories_changed']) {
                 $lines[] = 'ไม่ต้องอัปเดตข้อมูลนิสิต';
 
-                return $sync->markAsCompleted(0, 0, 0, 0, $actor, Status::SUCCESS, implode("\n", $lines));
+                return $sync->markAsCompleted(0, 0, 0, 0, $actor, Status::SUCCESS, implode("\n", $lines))
+                    ->setAttribute('plan_changed', false);
             }
 
             [$updated, $failedCodes] = $this->regenerateStudents($studyPlanId, $result['courses']);
@@ -79,7 +95,8 @@ class StudyPlanSyncService
                 default => Status::PARTIAL_SUCCESS,
             };
 
-            return $sync->markAsCompleted(0, $updated, 0, count($failedCodes), $actor, $status, implode("\n", $lines));
+            return $sync->markAsCompleted(0, $updated, 0, count($failedCodes), $actor, $status, implode("\n", $lines))
+                ->setAttribute('plan_changed', true);
         } catch (Throwable $exception) {
             try {
                 $sync->markAsFailed($exception->getMessage(), $actor);

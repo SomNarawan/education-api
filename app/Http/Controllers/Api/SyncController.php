@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Constants\Status;
 use App\Exceptions\StudyPlanSyncException;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
@@ -10,6 +11,7 @@ use App\Http\Requests\Sync\ListSyncsRequest;
 use App\Http\Responses\SyncResponse;
 use App\Models\Sync;
 use App\Models\SyncType;
+use App\Services\External\CmisRequestException;
 use App\Services\StudyPlans\StudyPlanSyncService;
 use App\Services\SystemMasterData\SystemMasterDataSyncService;
 use Illuminate\Database\Query\JoinClause;
@@ -75,6 +77,9 @@ class SyncController extends Controller
                 'syncs.updated_at',
                 'syncs.updated_by',
             ])
+            // Joined columns are not cast: without this the times leave as
+            // bare UTC strings that browsers read as local time.
+            ->withCasts(['created_at' => 'datetime', 'updated_at' => 'datetime'])
             ->orderBy('sync_types.id')
             ->get();
 
@@ -127,9 +132,14 @@ class SyncController extends Controller
                 $actor
             );
 
+            // The run itself finished; its status says how the students went.
             return ApiResponse::success(
                 new SyncResponse($sync),
-                __('success.sync.completed')
+                __(match ($sync->status) {
+                    Status::PARTIAL_SUCCESS => 'success.sync.partially_completed',
+                    Status::FAILED => 'success.sync.not_completed',
+                    default => 'success.sync.completed',
+                })
             );
         } catch (StudyPlanSyncException $exception) {
             return ApiResponse::error(
@@ -140,10 +150,23 @@ class SyncController extends Controller
             report($exception);
 
             return ApiResponse::error(
-                __('errors.sync.study_plan_failed'),
+                __($this->causedByCmis($exception)
+                    ? 'errors.sync.study_plan_cmis_failed'
+                    : 'errors.sync.study_plan_failed'),
                 Response::HTTP_INTERNAL_SERVER_ERROR
             );
         }
+    }
+
+    private function causedByCmis(Throwable $exception): bool
+    {
+        for ($cause = $exception; $cause !== null; $cause = $cause->getPrevious()) {
+            if ($cause instanceof CmisRequestException) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function runSystemSync(

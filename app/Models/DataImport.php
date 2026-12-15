@@ -13,6 +13,7 @@ class DataImport extends Model
 
     protected $fillable = [
         'import_type_id',
+        'system_department_id',
         'curriculum_id',
         'curriculum_code',
         'curriculum_plan_id',
@@ -33,6 +34,7 @@ class DataImport extends Model
     {
         return [
             'import_type_id' => 'integer',
+            'system_department_id' => 'integer',
             'curriculum_id' => 'integer',
             'curriculum_plan_id' => 'integer',
             'total_count' => 'integer',

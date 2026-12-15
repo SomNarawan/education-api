@@ -462,10 +462,27 @@ class AdvisorSummaryService
         $pending = array_values(array_filter($notPass, function (mixed $course): bool {
             $grades = array_map('trim', explode(',', strtoupper((string) ($course['grade_letter'] ?? ''))));
 
-            return ! in_array(end($grades), ['A', 'B+', 'B', 'C+', 'C', 'D+', 'D', 'P', 'S'], true);
+            // An audit S still leaves the plan slot without credits.
+            return ($course['enrollment_type'] ?? 'credit') === 'audit'
+                || ! in_array(end($grades), ['A', 'B+', 'B', 'C+', 'C', 'D+', 'D', 'P', 'S'], true);
         }));
 
         return $this->history->reconcileUnits($studentId, $studentCode, $pending, $studyPlanId);
+    }
+
+    /**
+     * Credits still missing from the plan. Audit rows earn none, and
+     * requirements counted in hours (training) are not credits.
+     */
+    public static function pendingCredits(array $pending): float
+    {
+        return array_sum(array_map(
+            fn (array $course): float => AdvisorPlanUnits::normalize($course['enrollment_type'] ?? 'credit') === 'credit'
+                && ($course['credit_unit'] ?? 'credits') === 'credits'
+                ? (float) ($course['credit'] ?? 0)
+                : 0,
+            $pending,
+        ));
     }
 
     /**

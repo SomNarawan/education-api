@@ -2,20 +2,24 @@
 
 namespace App\Http\Requests\Student;
 
+use App\Enums\ListOfValueType;
 use App\Rules\ValidStudyPlan;
+use App\Services\ListOfValues\ListOfValueService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class UpdateStudentAdvisorRequest extends FormRequest
 {
+    private ?ValidStudyPlan $studyPlanRule = null;
+
     public function rules(): array
     {
         return [
             'study_plan_id' => [
                 'required',
                 'integer',
-                app(ValidStudyPlan::class),
+                $this->studyPlanRule = app(ValidStudyPlan::class),
             ],
             'teacher_id' => [
                 'required',
@@ -62,7 +66,37 @@ class UpdateStudentAdvisorRequest extends FormRequest
                         __('errors.validation.advisor_action_conflict')
                     );
                 }
+
+                // Only a new assignment needs a current instructor: students of
+                // one who left the curriculum can still be taken off them.
+                if ($assignIds !== []) {
+                    $this->validateAdvisorBelongsToCurriculum($validator);
+                }
             },
         ];
+    }
+
+    /**
+     * The advisor must be one of the instructors CMIS lists for the
+     * curriculum of the chosen study plan, as the screen offers.
+     */
+    private function validateAdvisorBelongsToCurriculum(Validator $validator): void
+    {
+        $curriculumId = $this->studyPlanRule?->curriculumId();
+        $teacherId = $this->input('teacher_id');
+
+        if ($curriculumId === null || ! is_string($teacherId)
+            || $validator->errors()->hasAny(['study_plan_id', 'teacher_id'])) {
+            return;
+        }
+
+        $personnelIds = app(ListOfValueService::class)
+            ->get(ListOfValueType::CurriculumPersonnel, ['curriculum_id' => $curriculumId])
+            ->pluck('id')
+            ->all();
+
+        if (! in_array(trim($teacherId), $personnelIds, true)) {
+            $validator->errors()->add('teacher_id', __('errors.validation.advisor_not_in_curriculum'));
+        }
     }
 }

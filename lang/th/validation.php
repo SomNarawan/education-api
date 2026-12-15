@@ -27,6 +27,7 @@ return [
         'numeric' => ':attribute ต้องมีค่าอย่างน้อย :min',
         'string' => ':attribute ต้องมีความยาวอย่างน้อย :min ตัวอักษร',
     ],
+    'missing' => 'ไม่อนุญาตให้แก้ไข :attribute',
     'numeric' => ':attribute ต้องเป็นตัวเลข',
     'present' => 'ต้องส่ง :attribute มาด้วย',
     'prohibited' => 'ไม่อนุญาตให้ระบุ :attribute',

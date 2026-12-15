@@ -4,6 +4,8 @@ namespace App\Services\Students;
 
 use App\Constants\StudySemester;
 use App\Models\Student;
+use App\Services\Grades\Generation\EnrollmentRecordBuilder;
+use App\Services\Grades\Generation\GradeValues;
 use App\Services\Storage\LocalJsonFileStore;
 use App\Services\Storage\StudentDataPaths;
 use App\Services\StudyPlans\StudentStudyPlanStore;
@@ -211,7 +213,15 @@ class StudentAcademicOverviewService
             'course_category' => $this->nullableString($row['course_category'] ?? null),
             'course_sub_category' => $this->nullableString($row['course_sub_category'] ?? null),
             'course_group' => $this->nullableString($row['course_group'] ?? null),
-        ], array_values(array_filter($rows, 'is_array')));
+            // Credits still open in an elective group, not a course: the
+            // student picks which course later.
+            'is_elective_slot' => ($row['course_requirement'] ?? null) === EnrollmentRecordBuilder::REQUIREMENT_ELECTIVE
+                && ($row['grade_letter'] ?? null) === null,
+        ], array_values(array_filter(
+            $rows,
+            // A requirement counted in hours (training) is not a course to grade.
+            fn (mixed $row): bool => is_array($row) && ($row['credit_unit'] ?? 'credits') !== 'hours',
+        )));
     }
 
     private function predictionTerm(
@@ -299,13 +309,26 @@ class StudentAcademicOverviewService
             (int) $student->study_plan_id,
         );
         $rows = is_array($plan['data'] ?? null) ? $plan['data'] : [];
+        // A course already taken, early or in an earlier term, is passed or
+        // shows under pending courses: listing it again counts it twice.
+        // A course passed early is not due again. One failed early stays
+        // here: enrollments_not_pass lists only slots already due.
+        $passedCodes = [];
+
+        foreach ($this->gradeAttempts($attemptPayload) as $attempt) {
+            if (in_array($attempt['grade_letter'] ?? null, GradeValues::PASS_GRADES, true)) {
+                $this->excludeCourseCode($passedCodes, $attempt['course_code'] ?? null);
+            }
+        }
+
         $courses = [];
 
         foreach ($rows as $row) {
             if (! is_array($row)
                 || ! is_numeric($row['subject_id'] ?? null)
                 || (int) ($row['plan_study_year'] ?? 0) !== $nextTerm['year']
-                || (int) ($row['plan_semester_order'] ?? 0) !== $nextTerm['semester_order']) {
+                || (int) ($row['plan_semester_order'] ?? 0) !== $nextTerm['semester_order']
+                || isset($passedCodes[$this->normalizeCourseCode($row['course_code'] ?? null) ?? ''])) {
                 continue;
             }
 

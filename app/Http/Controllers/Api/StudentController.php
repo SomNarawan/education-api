@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\ListStudentsRequest;
 use App\Http\Requests\Student\ListStudentsWithoutAdvisorRequest;
 use App\Http\Requests\Student\ListStudyingStudentsRequest;
+use App\Http\Requests\Student\RestoreStudentRequest;
 use App\Http\Requests\Student\StudentWriteRequest;
 use App\Http\Requests\Student\UpdateStudentAdvisorRequest;
 use App\Http\Responses\StudentDetailResponse;
@@ -168,6 +169,29 @@ class StudentController extends Controller
         return ApiResponse::success(
             (new StudentDetailResponse($student))->resolve(),
             __('success.student.updated')
+        );
+    }
+
+    /**
+     * API: POST /api/students/restore
+     *
+     * Brings a deleted student back with their notes and grades. By code: the client has no id for a student it cannot list.
+     */
+    public function restore(RestoreStudentRequest $request): JsonResponse
+    {
+        $student = Student::onlyTrashed()
+            ->where('student_code', $request->validated('student_code'))
+            ->first();
+
+        if ($student === null) {
+            return ApiResponse::error(__('errors.student.deleted_not_found'), Response::HTTP_NOT_FOUND);
+        }
+
+        $this->saveStudent->restore($student);
+
+        return ApiResponse::success(
+            (new StudentDetailResponse($this->studentQuery->detail($student->id)))->resolve(),
+            __('success.student.restored')
         );
     }
 

@@ -2,9 +2,11 @@
 
 namespace App\Http\Requests\Student;
 
+use App\Auth\AuthContext;
 use App\Constants\Status;
 use App\Contracts\CmisApi;
 use App\Helpers\ApiResponse;
+use App\Models\Student;
 use App\Rules\ValidStudyPlan;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -14,7 +16,33 @@ use Symfony\Component\HttpFoundation\Response;
 
 class StudentWriteRequest extends FormRequest
 {
+    /** Tells the client that the code can be brought back with POST /api/students/restore. */
+    public const CODE_STUDENT_DELETED = 'STUDENT_DELETED';
+
+    /** All that a student may change on their own profile page. */
+    private const STUDENT_EDITABLE_FIELDS = ['phone', 'guardian_phone'];
+
+    /**
+     * Only admins write every field. Anyone else who reaches this request is a
+     * student updating themselves: other fields are refused, not ignored, so
+     * the caller is never told that a change was saved when it was not.
+     */
     public function rules(): array
+    {
+        $rules = $this->fieldRules();
+
+        if (AuthContext::fromRequest($this)->isAdmin()) {
+            return $rules;
+        }
+
+        foreach (array_diff(array_keys($rules), self::STUDENT_EDITABLE_FIELDS) as $field) {
+            $rules[$field] = ['missing'];
+        }
+
+        return $rules;
+    }
+
+    private function fieldRules(): array
     {
         $studentId = $this->route('id');
 
@@ -39,7 +67,7 @@ class StudentWriteRequest extends FormRequest
             'last_name_th' => $this->requiredRules(['string', 'max:50']),
             'first_name_en' => ['sometimes', 'nullable', 'string', 'max:50'],
             'last_name_en' => ['sometimes', 'nullable', 'string', 'max:50'],
-            'phone' => ['sometimes', 'nullable', 'string', $this->isMethod('post') ? 'digits:10' : 'max:10'],
+            'phone' => ['sometimes', 'nullable', 'string', $this->phoneRule()],
             'email' => ['sometimes', 'nullable', 'email', 'max:50'],
 
             'teacher_id' => [
@@ -81,7 +109,7 @@ class StudentWriteRequest extends FormRequest
             'guardian_first_name_th' => ['sometimes', 'nullable', 'string', 'max:50'],
             'guardian_last_name_th' => ['sometimes', 'nullable', 'string', 'max:50'],
             'guardian_relationship_id' => ['sometimes', 'nullable', 'integer', 'exists:relationships,id'],
-            'guardian_phone' => ['sometimes', 'nullable', 'string', $this->isMethod('post') ? 'digits:10' : 'max:10'],
+            'guardian_phone' => ['sometimes', 'nullable', 'string', $this->phoneRule()],
         ];
     }
 
@@ -91,6 +119,8 @@ class StudentWriteRequest extends FormRequest
             // Generic rule messages come from lang/th/validation.php, as
             // for every other request.
             'student_code.regex' => 'รหัสนิสิตต้องเป็นตัวเลขเท่านั้น',
+            'phone.regex' => $this->phoneMessage(),
+            'guardian_phone.regex' => $this->phoneMessage(),
             'student_code.unique' => 'รหัสนิสิตนี้มีอยู่ในระบบแล้ว',
             'student_id_card.unique' => 'เลขประจำตัวประชาชนนี้มีอยู่ในระบบแล้ว',
         ];
@@ -130,13 +160,54 @@ class StudentWriteRequest extends FormRequest
 
     protected function failedValidation(Validator $validator): void
     {
+        $errors = $validator->errors()->toArray();
+        $code = null;
+
+        // A deleted student keeps their code and ID card but is in no list,
+        // so "already in the system" alone would leave the admin stuck. Only
+        // admins get here: for a student these fields fail before "unique".
+        foreach (['student_code', 'student_id_card'] as $field) {
+            $deleted = isset($validator->failed()[$field]['Unique'])
+                ? Student::onlyTrashed()->where($field, $this->input($field))->first()
+                : null;
+
+            if ($deleted === null) {
+                continue;
+            }
+
+            $errors[$field] = [__("errors.student.{$field}_deleted", [
+                'code' => $deleted->student_code,
+                'name' => "{$deleted->first_name_th} {$deleted->last_name_th}",
+            ])];
+
+            // Only adding can turn into a restore.
+            if ($field === 'student_code' && $this->isMethod('post')) {
+                $code = self::CODE_STUDENT_DELETED;
+            }
+        }
+
         throw new HttpResponseException(
             ApiResponse::error(
                 __('errors.student.invalid_data'),
                 Response::HTTP_UNPROCESSABLE_ENTITY,
-                $validator->errors()->toArray(),
+                $errors,
+                $code,
             ),
         );
+    }
+
+    /**
+     * Students may save a 9-digit landline on their own profile page, so an
+     * update accepts one; a new student needs a 10-digit number.
+     */
+    private function phoneRule(): string
+    {
+        return $this->isMethod('post') ? 'regex:/^0\d{9}$/' : 'regex:/^0\d{8,9}$/';
+    }
+
+    private function phoneMessage(): string
+    {
+        return __('errors.validation.phone_format', ['digits' => $this->isMethod('post') ? '10' : '9-10']);
     }
 
     private function requiredRules(array $rules): array

@@ -69,6 +69,27 @@ class SaveStudent
         );
     }
 
+    /**
+     * Brings a deleted student back. Syncs skip deleted students, so what they
+     * keep up to date (study plan courses and academic standing) is renewed.
+     */
+    public function restore(Student $student): Student
+    {
+        $studyPlan = $this->studyPlans->fetch((int) $student->study_plan_id);
+
+        return DB::transaction(function () use ($student, $studyPlan): Student {
+            $student->restore();
+            $student->update(
+                $this->isStudyingStatus((int) $student->student_status_id)
+                    ? $this->addCurrentAcademicStanding($student->only(['entry_year', 'is_international']))
+                    : $this->clearAcademicStanding([]),
+            );
+            $this->studyPlans->saveAndRecalculate($student, $studyPlan);
+
+            return $student->refresh();
+        });
+    }
+
     private function createWithStudyPlan(array $attributes, array $studyPlan): Student
     {
         $attributes = $this->isStudyingStatus(

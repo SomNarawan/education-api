@@ -156,6 +156,7 @@ Route::prefix('students')->group(function (): void {
         Route::delete('/{id}/grades', [StudentGradeController::class, 'reset'])
             ->whereNumber('id');
         Route::post('/', [StudentController::class, 'store']);
+        Route::post('/restore', [StudentController::class, 'restore']);
         Route::delete('/{id}', [StudentController::class, 'destroy'])->whereNumber('id');
     });
 });

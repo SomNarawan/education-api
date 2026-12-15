@@ -103,6 +103,52 @@ class StudentGradeJsonGeneratorSnapshotTest extends TestCase
         $this->assertSame(file_get_contents($snapshotPath), $actual);
     }
 
+    public function test_group_graphs_of_groups_no_longer_in_the_plan_are_removed(): void
+    {
+        $generator = app(StudentGradeJsonGenerator::class);
+        $plan = json_decode(file_get_contents(self::FIXTURES.'/study_plan_3_courses.json'), true);
+        $disk = Storage::disk('local');
+        $directory = 'data/graph/by_group';
+
+        $generator->generate(self::STUDENT_ID, $this->firstYearAttempts(), $plan, 3, 11);
+        $groupCount = count($disk->files($directory));
+        // Left from a plan with more groups, and another student's file.
+        $disk->put("{$directory}/1_".($groupCount + 1).'.json', '[]');
+        $disk->put("{$directory}/1_".($groupCount + 2).'.json', '[]');
+        $disk->put("{$directory}/11_1.json", '[]');
+
+        $this->assertTrue($generator->recalculate(self::STUDENT_ID, $plan, 3));
+
+        $this->assertCount($groupCount + 1, $disk->files($directory));
+        $disk->assertMissing("{$directory}/1_".($groupCount + 1).'.json');
+        $disk->assertExists("{$directory}/11_1.json");
+
+        $generator->resetAll(self::STUDENT_ID);
+
+        $this->assertSame(["{$directory}/11_1.json"], $disk->files($directory));
+    }
+
+    public function test_a_requirement_counted_in_hours_is_marked_as_hours(): void
+    {
+        $plan = json_decode(file_get_contents(self::FIXTURES.'/study_plan_3_courses.json'), true);
+        // The stored categories of plan 3: training (node 2843) is 240 hours.
+        Storage::disk('local')->put('data/study_plans/3/categories.json', json_encode(['data' => [
+            ['id' => 2780, 'code' => 'SPEC', 'requirement_unit' => 'credits', 'children' => [
+                ['id' => 2781, 'requirement_unit' => 'credits', 'children' => []],
+            ]],
+            ['id' => 2843, 'code' => 'TRAIN', 'requirement_unit' => 'hours', 'children' => []],
+        ]]));
+
+        app(StudentGradeJsonGenerator::class)->generate(self::STUDENT_ID, $this->firstYearAttempts(), $plan, 3, 11);
+
+        $units = [];
+        foreach (json_decode(Storage::disk('local')->get('data/enrollments/1.json'), true) as $record) {
+            $units[$record['course_name']] = $record['credit_unit'];
+        }
+        $this->assertSame('hours', $units['หมวดการฝึกงาน']);
+        $this->assertSame(['credits'], array_values(array_unique(array_diff_key($units, ['หมวดการฝึกงาน' => true]))));
+    }
+
     /**
      * @return array{files: array<string, mixed>, students: list<array<string, mixed>>}
      */

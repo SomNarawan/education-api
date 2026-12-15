@@ -11,6 +11,7 @@ use App\Http\Responses\DataImportResponse;
 use App\Jobs\ProcessGradeImport;
 use App\Models\DataImport;
 use App\Models\ImportType;
+use App\Services\Grades\GradeImportTemplate;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -45,7 +46,8 @@ class GradeImportController extends Controller
             'curriculum_plan_id' => null,
             'curriculum_plan_name_th' => null,
             'file_name' => $file->getClientOriginalName(),
-            'status' => Status::PROCESSING,
+            // Processing starts when a worker picks the job up.
+            'status' => Status::QUEUED,
             'imported_by' => AuthContext::fromRequest($request)->actorOr('unknown'),
             'started_at' => now(),
         ]);
@@ -80,16 +82,12 @@ class GradeImportController extends Controller
         );
     }
 
-    public function downloadTemplate(): BinaryFileResponse
+    public function downloadTemplate(GradeImportTemplate $template): BinaryFileResponse
     {
-        $templatePath = resource_path('templates/'.self::TEMPLATE_FILE_NAME);
-
-        abort_unless(is_file($templatePath), 404, __('errors.import.grade_template_not_found'));
-
-        return response()->download(
-            $templatePath,
+        return ApiResponse::download(
+            $template->create(),
             self::TEMPLATE_FILE_NAME,
             ['Content-Type' => self::XLSX_CONTENT_TYPE],
-        );
+        )->deleteFileAfterSend();
     }
 }
