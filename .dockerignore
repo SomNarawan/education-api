@@ -26,3 +26,5 @@ docker/db
 docker-compose.yml
 Dockerfile*
 phpunit.xml
+*.tar.gz
+*.tar
