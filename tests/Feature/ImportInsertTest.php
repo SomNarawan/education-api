@@ -797,7 +797,7 @@ class ImportInsertTest extends TestCase
     {
         return array_replace([
             '6700000001', '', 'นาย', 'ทดสอบ', 'นำเข้า', 'Test', 'Import', '0812345678',
-            'test@ku.th', '2567', '', 'โควตา', '', '', '', '', '', '', 'กำลังศึกษา',
+            'test@ku.th', '2567', '', 'รับตรงเขตพื้นที่ (Quota)', '', '', '', '', '', '', 'กำลังศึกษา',
         ], $overrides);
     }
 
