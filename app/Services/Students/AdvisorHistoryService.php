@@ -371,27 +371,6 @@ class AdvisorHistoryService
         return $row;
     }
 
-    /**
-     * The plan status and GPAX of every student at the end of each term with a
-     * result, as the dashboard calculates them.
-     *
-     * @return array<int, array<string, array{plan_status: string, gpax: ?float}>> keyed by student id, then "{academic year (CE)}-{semester}"
-     */
-    public function standings(Collection $students): array
-    {
-        $result = [];
-        foreach ($this->calculate($students)['academic_terms'] as $term) {
-            foreach ($term['students'] as $row) {
-                $result[(int) $row['id']]["{$term['academic_year']}-{$term['semester_order']}"] = [
-                    'plan_status' => $row['plan_status'],
-                    'gpax' => isset($row['gpax']) ? (float) $row['gpax'] : null,
-                ];
-            }
-        }
-
-        return $result;
-    }
-
     private function calculate(Collection $students): array
     {
         $annual = [];

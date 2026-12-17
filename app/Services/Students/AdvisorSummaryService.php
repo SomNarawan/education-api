@@ -437,18 +437,6 @@ class AdvisorSummaryService
         return $pending === null || ! empty($pending['unassessed']) ? self::PLAN_UNKNOWN : self::PLAN_ON;
     }
 
-    /** The current plan result used by the Advisor Dashboard's warehouse sync. */
-    public function currentPlanAssessment(int $studentId, string $studentCode, int $studyPlanId): array
-    {
-        $assessment = $this->pendingCoursesOf($studentId, $studentCode, $studyPlanId);
-
-        return [
-            'status' => $this->planStatusOf($assessment),
-            'assessed' => $assessment !== null,
-            'courses' => $assessment['confirmed'] ?? [],
-        ];
-    }
-
     protected function pendingCoursesOf(int $studentId, string $studentCode, int $studyPlanId): ?array
     {
         try {

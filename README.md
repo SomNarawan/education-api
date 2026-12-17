@@ -614,21 +614,4 @@ erDiagram
 
 `GET /api/students/advisor-dashboard/source-status/cmis` ตรวจว่า CMIS ตอบคำขอวิชาที่ต้องเรียนก่อนได้หรือไม่ (`ready`, `unavailable` หรือ `not_configured`) หน้าเว็บใช้ผลนี้ในคอลัมน์วิชาที่ต้องเรียนก่อน
 
-Education ไม่มีตารางของตัวเองใน `student_dw` และไม่เขียนลงฐานนี้เองโดยอัตโนมัติ ตัว API อ่านอย่างเดียว บัญชีใน `ADVISOR_DW_USERNAME` จึงต้องการสิทธิ์ `SELECT` เท่านั้น
-
-### คัดลอกข้อมูลนิสิตจาก Education ลง `student_dw`
-
-รันด้วยมือเท่านั้น (ไม่มีปุ่ม ไม่มี endpoint ไม่ตั้งเวลา):
-
-```sh
-docker compose --env-file .env.localdeploy exec -u www-data backend php artisan warehouse:sync --dry-run   # นับอย่างเดียว
-docker compose --env-file .env.localdeploy exec -u www-data backend php artisan warehouse:sync
-```
-
-- เขียนด้วยบัญชี `ADVISOR_DW_SYNC_USERNAME` / `ADVISOR_DW_SYNC_PASSWORD` ซึ่งต้องมีสิทธิ์ `SELECT, INSERT, DELETE` บน `student_dw` (แยกจากบัญชีอ่านของ dashboard)
-- นิสิตที่ Education มีเกรดอยู่ จะถูกลบแล้วเขียนใหม่ใน `fact_student_course`, `fact_student_term_snapshot`, `fact_student_plan` (สถานะตามแผนและ GPAX คำนวณด้วยตัวเดียวกับ dashboard) นิสิตที่ Education ไม่มีเกรด และข้อมูลอื่นใน `student_dw` ไม่ถูกแตะ
-- ตาราง `dim_*` เพิ่มแถวได้อย่างเดียว (นิสิต อาจารย์ที่ปรึกษา ภาคเรียน วิชา เกรด ภาควิชา หลักสูตรที่ยังไม่มี) จึงรันซ้ำแล้วได้ผลเดิม และใช้กับ `student_dw` ที่เพิ่งสร้างจาก schema (ตารางว่างทั้งหมด) ได้เลย
-- นิสิตที่ยังไม่อยู่ใน `student_dw` จะได้หลักสูตรอัตโนมัติ: หาหลักสูตรของ `student_dw` ที่อยู่ภาควิชาเดียวกัน (เทียบชื่อภาควิชาเป็นภาษาไทย) และปีหลักสูตรตรงกับ `revision_year` + 543 ที่ CMIS ให้มา ถ้า `student_dw` ยังไม่มีภาควิชาหรือหลักสูตรนั้น จะเพิ่มให้จากข้อมูล CMIS (ชื่อ ปี จำนวนปี หน่วยกิตรวม) โดยรหัสภาควิชาเป็น `D` ตามด้วย `department_id` ของ CMIS (เช่น `D103`) และรหัสหลักสูตรเป็น `รหัสภาควิชา-ปี พ.ศ.` (เช่น `D103-2565`) ส่วนตารางเกรด `dim_grade` เติมชุดเกรดมาตรฐาน 17 แถวที่ขาดให้ ถ้า CMIS ไม่รู้จักหลักสูตรของนิสิต หรือ `student_dw` มีหลักสูตรภาควิชาและปีเดียวกันมากกว่าหนึ่งแถว จะข้ามนิสิตคนนั้น แสดงเป็น `skipped_no_curriculum` พร้อมรายชื่อรหัสหลักสูตรของ Education ที่จัดวางไม่ได้ ถ้าต้องการกำหนดเองให้ตั้ง `ADVISOR_DW_CURRICULUM_MAP` (รูปแบบ `รหัสใน Education:รหัสใน student_dw` คั่นด้วยจุลภาค) ซึ่งมีผลก่อนการหาอัตโนมัติ ปกติปล่อยว่างได้
-- การหาหลักสูตรอัตโนมัติถาม CMIS เฉพาะเมื่อมีนิสิตใหม่ ถ้าถาม CMIS ไม่ได้ คำสั่งจะหยุดโดยไม่เขียนอะไรเลย
-- เพศ ช่องทาง TCAS และโรงเรียนของนิสิตใหม่เป็นค่าว่าง เพราะ Education ไม่มีข้อมูลที่ตรงกัน
-- ทั้งหมดอยู่ใน transaction เดียว ถ้าผิดพลาดจะไม่มีอะไรถูกเขียน
+Education ไม่มีตารางของตัวเองใน `student_dw` และไม่เขียนลงฐานนี้ ตัว API อ่านอย่างเดียว บัญชีใน `ADVISOR_DW_USERNAME` จึงต้องการสิทธิ์ `SELECT` เท่านั้น
