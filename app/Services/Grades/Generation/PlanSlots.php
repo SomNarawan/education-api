@@ -31,6 +31,22 @@ final class PlanSlots
         );
     }
 
+    /**
+     * Marks the rows of a requirement counted in hours (such as training), so
+     * their value is not read as credits.
+     *
+     * @param  list<int>  $hourNodeIds
+     */
+    public static function withCreditUnits(array $planRows, array $hourNodeIds): array
+    {
+        return array_map(fn (array $row): array => [
+            ...$row,
+            'credit_unit' => in_array((int) ($row['curriculum_structure_node_id'] ?? 0), $hourNodeIds, true)
+                ? 'hours'
+                : 'credits',
+        ], $planRows);
+    }
+
     public static function isFixed(array $slot): bool
     {
         $code = GradeValues::normalizeCode($slot['course_code'] ?? '');

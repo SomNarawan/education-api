@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Student;
 use App\Services\Auth\JwtIssuer;
 use App\Services\Grades\Generation\EnrollmentRecordBuilder;
 use App\Services\Storage\StudentDataPaths;
@@ -145,6 +146,69 @@ class StudentAcademicOverviewTest extends TestCase
         $this->overview()
             ->assertOk()
             ->assertJsonPath('data.pending_courses.*.is_elective_slot', [true, false, false]);
+    }
+
+    public function test_ungraded_terms_before_the_next_term_are_pending(): void
+    {
+        // Grades stop at year 1, the student is in year 3 by now.
+        Student::query()->whereKey($this->studentId)->update(['study_year' => 3]);
+        $this->storeJson('data/study_plans/3/courses.json', [[
+            'curriculum_plan_id' => 3,
+            'data' => [
+                [...$this->planRow('01000001', 3), 'plan_study_year' => 1],
+                $this->planRow('01000002', 3),
+                $this->planRow('01000003', 3),
+                [...$this->planRow('GE-ART', 3), 'subject_id' => null, 'courses' => [['subject_id' => 9, 'course_code' => '01000009', 'credit' => 3]]],
+                [...$this->planRow('TRAIN', 240), 'subject_id' => null, 'curriculum_structure_node_id' => 77],
+                [...$this->planRow('01000004', 3), 'plan_study_year' => 3],
+                [...$this->planRow('GE-FREE', 6), 'plan_study_year' => 3, 'subject_id' => null, 'courses' => [['subject_id' => 8, 'course_code' => '01000008', 'credit' => 3]]],
+                [...$this->planRow('01000005', 3), 'plan_study_year' => 4],
+            ],
+        ]]);
+        $this->storeJson('data/study_plans/3/categories.json', ['data' => [['id' => 77, 'requirement_unit' => 'hours']]]);
+        // 01000002 was passed early, 01000003 failed early, and half of GE-FREE is done.
+        $this->storeJson(StudentDataPaths::gradeAttempts($this->studentId), [
+            'source_import_id' => 1,
+            'grade_attempts' => [
+                $this->attempt('01000002', 'A', 4, 3),
+                $this->attempt('01000003', 'F', 0, 3),
+                $this->attempt('01000008', 'A', 4, 3),
+            ],
+        ]);
+        $this->storeJson(StudentDataPaths::enrollmentsNotPass($this->studentId), [
+            $this->pending('01000001', null, EnrollmentRecordBuilder::REQUIREMENT_FIXED),
+        ]);
+
+        $data = $this->overview()->assertOk()->json('data');
+
+        $this->assertSame([
+            ['01000001', null, false, null],
+            ['01000003', 'F', false, null],
+            ['-', null, true, 'ปีที่ 2 ภาคต้น'],
+        ], array_map(fn (array $course): array => [
+            $course['course_code'], $course['previous_grade'], $course['is_elective_slot'], $course['ungraded_study_period'],
+        ], $data['pending_courses']));
+        $this->assertSame([
+            ['01000004', 3, false],
+            ['-', 3, true],
+        ], array_map(fn (array $course): array => [
+            $course['course_code'], $course['credit'], $course['is_elective_slot'],
+        ], $data['next_term']['courses']));
+    }
+
+    public function test_a_student_without_grades_sees_the_courses_of_earlier_terms(): void
+    {
+        Student::query()->whereKey($this->studentId)->update(['study_year' => 3]);
+        Storage::disk('local')->delete([
+            StudentDataPaths::gradeAttempts($this->studentId),
+            StudentDataPaths::graphBySemester($this->studentId),
+            StudentDataPaths::enrollmentsNotPass($this->studentId),
+        ]);
+
+        $this->overview()
+            ->assertOk()
+            ->assertJsonPath('data.pending_courses.*.course_name_th', ['AAA201', 'BBB202'])
+            ->assertJsonPath('data.pending_courses.*.ungraded_study_period', ['ปีที่ 2 ภาคต้น', 'ปีที่ 2 ภาคต้น']);
     }
 
     private function overview(): TestResponse
