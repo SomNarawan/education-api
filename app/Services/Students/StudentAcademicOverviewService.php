@@ -4,8 +4,10 @@ namespace App\Services\Students;
 
 use App\Constants\StudySemester;
 use App\Models\Student;
+use App\Services\Grades\Generation\CourseAllocator;
 use App\Services\Grades\Generation\EnrollmentRecordBuilder;
 use App\Services\Grades\Generation\GradeValues;
+use App\Services\Grades\Generation\PlanSlots;
 use App\Services\Storage\LocalJsonFileStore;
 use App\Services\Storage\StudentDataPaths;
 use App\Services\StudyPlans\StudentStudyPlanStore;
@@ -21,6 +23,8 @@ class StudentAcademicOverviewService
         private readonly StudyPlanPayload $studyPlanPayload,
         private readonly LocalJsonFileStore $jsonFiles,
         private readonly StudentAcademicBaselineService $academicBaseline,
+        private readonly CourseAllocator $allocator,
+        private readonly EnrollmentRecordBuilder $records,
     ) {}
 
     public function get(Student $student): array
@@ -44,11 +48,14 @@ class StudentAcademicOverviewService
             (int) $student->study_semester,
             $history,
         );
-        [$sourceImportId, $nextCourses] = $this->nextTermCourses(
-            $student,
-            $nextTerm,
-            $missingSections,
-        );
+        $attemptPayload = $this->readGradeAttempts($student, $missingSections);
+        $attempts = $this->gradeAttempts($attemptPayload);
+        $planRows = $this->planRows($student, 'next_term.courses', $missingSections);
+        [$slots, $assigned] = $this->planProgress($planRows, $attempts);
+        $pendingRows = [
+            ...$pendingRows,
+            ...$this->ungradedPendingRows($slots, $assigned, $this->latestGradedPeriod($attempts, $history), $nextTerm),
+        ];
 
         return [
             'student_id' => (int) $student->id,
@@ -63,11 +70,11 @@ class StudentAcademicOverviewService
             'latest_gpa' => $baseline['gpa'],
             'latest_completed_term' => $this->latestCompletedTerm($history),
             'academic_history' => $history,
-            'pending_courses' => $this->pendingCourses($pendingRows),
+            'pending_courses' => $this->withPrerequisites($this->pendingCourses($pendingRows), $planRows),
             'next_term' => [
                 ...$nextTerm,
-                'source_import_id' => $sourceImportId,
-                'courses' => $nextCourses,
+                'source_import_id' => $this->sourceImportId($attemptPayload),
+                'courses' => $this->withPrerequisites($this->nextTermCourses($slots, $attempts, $nextTerm), $planRows),
             ],
             'missing_sections' => array_values(array_unique($missingSections)),
         ];
@@ -77,24 +84,9 @@ class StudentAcademicOverviewService
     {
         $studentCode = trim((string) $student->student_code);
         $missingSections = [];
-        $attemptPayload = $this->readOptionalJson(
-            StudentDataPaths::gradeAttempts((int) $student->id),
-            'grade_attempts',
-            $missingSections,
-        );
-        $sourceImportId = $this->sourceImportId($attemptPayload);
-
-        if ($sourceImportId === null
-            && ! in_array('grade_attempts.source_import_id', $missingSections, true)) {
-            $missingSections[] = 'grade_attempts.source_import_id';
-        }
-
-        $planPayload = $this->readOptionalStudyPlan(
-            $studentCode,
-            (int) $student->study_plan_id,
-            'study_plan',
-            $missingSections,
-        );
+        $attemptPayload = $this->readGradeAttempts($student, $missingSections);
+        $attempts = $this->gradeAttempts($attemptPayload);
+        $planRows = $this->planRows($student, 'study_plan', $missingSections);
         $pendingRows = $this->readOptionalJson(
             StudentDataPaths::enrollmentsNotPass((int) $student->id),
             'pending_courses',
@@ -106,19 +98,19 @@ class StudentAcademicOverviewService
             $missingSections,
         );
         $history = $this->academicHistory($historyRows);
-        $plan = $this->studyPlanPayload->selected(
-            $planPayload,
-            (int) $student->study_plan_id,
-        );
-        $planRows = is_array($plan['data'] ?? null) ? $plan['data'] : [];
         $nextTerm = $this->predictionTerm(
             (int) $student->study_year,
             (int) $student->study_semester,
             $history,
         );
+        [$slots, $assigned] = $this->planProgress($planRows, $attempts);
+        $pendingRows = [
+            ...$pendingRows,
+            ...$this->ungradedPendingRows($slots, $assigned, $this->latestGradedPeriod($attempts, $history), $nextTerm),
+        ];
         $excludedCodes = [];
 
-        foreach ($this->gradeAttempts($attemptPayload) as $attempt) {
+        foreach ($attempts as $attempt) {
             $this->excludeCourseCode($excludedCodes, $attempt['course_code'] ?? null);
         }
 
@@ -163,8 +155,8 @@ class StudentAcademicOverviewService
         return [
             'student_id' => (int) $student->id,
             'student_code' => $studentCode,
-            'source_import_id' => $sourceImportId,
-            'courses' => $courses,
+            'source_import_id' => $this->sourceImportId($attemptPayload),
+            'courses' => $this->withPrerequisites($courses, $planRows),
             'missing_sections' => array_values(array_unique($missingSections)),
         ];
     }
@@ -217,6 +209,9 @@ class StudentAcademicOverviewService
             // student picks which course later.
             'is_elective_slot' => ($row['course_requirement'] ?? null) === EnrollmentRecordBuilder::REQUIREMENT_ELECTIVE
                 && ($row['grade_letter'] ?? null) === null,
+            // Due after the latest imported grades: maybe taken already, with
+            // the grade not imported yet. Null for any other row.
+            'ungraded_study_period' => $this->nullableString($row['ungraded_study_period'] ?? null),
         ], array_values(array_filter(
             $rows,
             // A requirement counted in hours (training) is not a course to grade.
@@ -280,42 +275,76 @@ class StudentAcademicOverviewService
         ];
     }
 
-    private function nextTermCourses(
-        Student $student,
-        array $nextTerm,
-        array &$missingSections,
-    ): array {
-        $studentCode = trim((string) $student->student_code);
-        $attemptPayload = $this->readOptionalJson(
-            StudentDataPaths::gradeAttempts((int) $student->id),
-            'grade_attempts',
-            $missingSections,
-        );
-        $sourceImportId = $this->sourceImportId($attemptPayload);
+    /**
+     * The plan's slots with the courses taken so far placed in them.
+     *
+     * @return array{0: array, 1: array<string, array>} slots, assigned by course code
+     */
+    private function planProgress(array $planRows, array $attempts): array
+    {
+        $aggregates = $this->allocator->aggregate(PlanSlots::withPlanCredits($attempts, $planRows, true));
+        [$slots, $assigned] = $this->allocator->allocate(PlanSlots::fromPlanRows($planRows), $aggregates);
 
-        if ($sourceImportId === null
-            && ! in_array('grade_attempts.source_import_id', $missingSections, true)) {
-            $missingSections[] = 'grade_attempts.source_import_id';
+        return [$slots, $assigned];
+    }
+
+    /**
+     * Study year and semester order of the latest grades; [0, 0] without any.
+     *
+     * @return array{0: int, 1: int}
+     */
+    private function latestGradedPeriod(array $attempts, array $history): array
+    {
+        return max([
+            [0, 0],
+            ...array_map(
+                fn (array $attempt): array => [(int) ($attempt['study_year'] ?? 0), (int) ($attempt['semester_order'] ?? 0)],
+                $attempts,
+            ),
+            ...array_map(fn (array $term): array => [$term['year'], $term['semester_order']], $history),
+        ]);
+    }
+
+    /**
+     * Slots still open in the terms between the latest grades and the term to
+     * plan. enrollments_not_pass stops at the latest grades, so without these
+     * a student whose later grades are not imported would not see the courses.
+     */
+    private function ungradedPendingRows(array $slots, array $assigned, array $latestPeriod, array $nextTerm): array
+    {
+        $nextPeriod = [$nextTerm['year'], $nextTerm['semester_order']];
+        $rows = [];
+
+        foreach ($slots as $slot) {
+            $period = [(int) ($slot['plan_study_year'] ?? 0), (int) ($slot['plan_semester_order'] ?? 0)];
+
+            if ($period <= $latestPeriod || $period >= $nextPeriod) {
+                continue;
+            }
+
+            foreach ($this->records->notPass([$slot], $assigned, $period) as $row) {
+                $rows[] = [
+                    ...$row,
+                    // A course failed ahead of plan has a grade, so it is simply pending.
+                    'ungraded_study_period' => $row['grade_letter'] === null
+                        ? sprintf('ปีที่ %d %s', $period[0], $this->semesterName($period[1]))
+                        : null,
+                ];
+            }
         }
 
-        $planPayload = $this->readOptionalStudyPlan(
-            $studentCode,
-            (int) $student->study_plan_id,
-            'next_term.courses',
-            $missingSections,
-        );
-        $plan = $this->studyPlanPayload->selected(
-            $planPayload,
-            (int) $student->study_plan_id,
-        );
-        $rows = is_array($plan['data'] ?? null) ? $plan['data'] : [];
+        return $this->records->sort($rows);
+    }
+
+    private function nextTermCourses(array $slots, array $attempts, array $nextTerm): array
+    {
         // A course already taken, early or in an earlier term, is passed or
         // shows under pending courses: listing it again counts it twice.
         // A course passed early is not due again. One failed early stays
         // here: enrollments_not_pass lists only slots already due.
         $passedCodes = [];
 
-        foreach ($this->gradeAttempts($attemptPayload) as $attempt) {
+        foreach ($attempts as $attempt) {
             if (in_array($attempt['grade_letter'] ?? null, GradeValues::PASS_GRADES, true)) {
                 $this->excludeCourseCode($passedCodes, $attempt['course_code'] ?? null);
             }
@@ -323,28 +352,85 @@ class StudentAcademicOverviewService
 
         $courses = [];
 
-        foreach ($rows as $row) {
-            if (! is_array($row)
-                || ! is_numeric($row['subject_id'] ?? null)
-                || (int) ($row['plan_study_year'] ?? 0) !== $nextTerm['year']
-                || (int) ($row['plan_semester_order'] ?? 0) !== $nextTerm['semester_order']
-                || isset($passedCodes[$this->normalizeCourseCode($row['course_code'] ?? null) ?? ''])) {
+        foreach ($slots as $slot) {
+            if ((int) ($slot['plan_study_year'] ?? 0) !== $nextTerm['year']
+                || (int) ($slot['plan_semester_order'] ?? 0) !== $nextTerm['semester_order']) {
+                continue;
+            }
+
+            // Without a subject the row is a group to choose courses from.
+            $isElectiveSlot = ! is_numeric($slot['subject_id'] ?? null);
+
+            if ($isElectiveSlot
+                ? $slot['credit_unit'] === 'hours' || PlanSlots::remaining($slot) <= 0
+                : isset($passedCodes[$this->normalizeCourseCode($slot['course_code'] ?? null) ?? ''])) {
                 continue;
             }
 
             $courses[] = [
-                'course_code' => $this->nullableString($row['course_code'] ?? null),
-                'course_name_th' => $this->nullableString($row['course_name'] ?? null),
-                'credit' => is_numeric($row['credit'] ?? null)
-                    ? $this->number($row['credit'])
-                    : null,
-                'course_category' => $this->nullableString($row['course_category'] ?? null),
-                'course_sub_category' => $this->nullableString($row['course_sub_category'] ?? null),
-                'course_group' => $this->nullableString($row['course_group'] ?? null),
+                ...$this->planSubjectRecord($slot, $slot),
+                ...($isElectiveSlot ? [
+                    'course_code' => GradeValues::mappedCourseCode($slot['course_code'] ?? null),
+                    'credit' => $this->number(PlanSlots::remaining($slot)),
+                ] : []),
+                'is_elective_slot' => $isElectiveSlot,
             ];
         }
 
-        return [$sourceImportId, $courses];
+        return $courses;
+    }
+
+    /**
+     * @param  array<int, string>  $missingSections
+     *
+     * @throws JsonException
+     */
+    private function readGradeAttempts(Student $student, array &$missingSections): array
+    {
+        $payload = $this->readOptionalJson(
+            StudentDataPaths::gradeAttempts((int) $student->id),
+            'grade_attempts',
+            $missingSections,
+        );
+
+        if ($this->sourceImportId($payload) === null) {
+            $missingSections[] = 'grade_attempts.source_import_id';
+        }
+
+        return $payload;
+    }
+
+    /**
+     * The rows of the student's plan, with their credit_unit.
+     *
+     * @param  array<int, string>  $missingSections
+     *
+     * @throws JsonException
+     */
+    private function planRows(Student $student, string $section, array &$missingSections): array
+    {
+        $studyPlanId = (int) $student->study_plan_id;
+        $payload = $this->readOptionalStudyPlan(
+            trim((string) $student->student_code),
+            $studyPlanId,
+            $section,
+            $missingSections,
+        );
+        $rows = $this->studyPlanPayload->selected($payload, $studyPlanId)['data'] ?? null;
+
+        if (! is_array($rows)) {
+            return [];
+        }
+
+        try {
+            $hourNodeIds = $this->studyPlanStore->hourRequirementNodeIds($studyPlanId);
+        } catch (JsonException) {
+            throw new JsonException($section);
+        } catch (LockTimeoutException) {
+            $hourNodeIds = [];
+        }
+
+        return PlanSlots::withCreditUnits(array_values(array_filter($rows, 'is_array')), $hourNodeIds);
     }
 
     private function gradeAttempts(array $payload): array
@@ -393,6 +479,66 @@ class StudentAcademicOverviewService
             'course_sub_category' => $this->nullableString($context['course_sub_category'] ?? null),
             'course_group' => $this->nullableString($context['course_group'] ?? null),
         ];
+    }
+
+    /**
+     * Adds what must be taken before each course, as the plan states it:
+     * groups of courses, where any one group is enough and needs all of its
+     * courses. Empty when there is nothing, or the row is not a course.
+     */
+    private function withPrerequisites(array $courses, array $planRows): array
+    {
+        $byCode = [];
+
+        foreach ($planRows as $row) {
+            foreach ([$row, ...(is_array($row['courses'] ?? null) ? $row['courses'] : [])] as $subject) {
+                if (! is_array($subject) || ! is_numeric($subject['subject_id'] ?? null)) {
+                    continue;
+                }
+
+                $courseCode = $this->normalizeCourseCode($subject['course_code'] ?? null);
+                $groups = $this->prerequisiteGroups($subject['prerequisites'] ?? null);
+
+                if ($courseCode !== null && $groups !== []) {
+                    $byCode[$courseCode] ??= $groups;
+                }
+            }
+        }
+
+        return array_map(fn (array $course): array => [
+            ...$course,
+            'prerequisites' => $byCode[$this->normalizeCourseCode($course['course_code']) ?? ''] ?? [],
+        ], $courses);
+    }
+
+    /**
+     * @return list<list<array{course_code: string, course_name_th: string|null, concurrent_allowed: bool}>>
+     */
+    private function prerequisiteGroups(mixed $prerequisites): array
+    {
+        $groups = [];
+
+        foreach (is_array($prerequisites) ? $prerequisites : [] as $group) {
+            $conditions = [];
+
+            foreach (is_array($group['conditions'] ?? null) ? $group['conditions'] : [] as $condition) {
+                $courseCode = $this->nullableString($condition['course_code'] ?? null);
+
+                if ($courseCode !== null) {
+                    $conditions[] = [
+                        'course_code' => $courseCode,
+                        'course_name_th' => $this->nullableString($condition['course_name'] ?? null),
+                        'concurrent_allowed' => (bool) ($condition['concurrent_allowed'] ?? false),
+                    ];
+                }
+            }
+
+            if ($conditions !== []) {
+                $groups[] = $conditions;
+            }
+        }
+
+        return $groups;
     }
 
     private function excludeCourseCode(array &$excludedCodes, mixed $courseCode): void

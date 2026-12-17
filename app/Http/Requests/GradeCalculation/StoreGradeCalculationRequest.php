@@ -25,6 +25,12 @@ class StoreGradeCalculationRequest extends FormRequest
             ],
             'courses.*.course_group' => ['nullable', 'string', 'max:255'],
             'courses.*.course_group_gpa' => ['nullable', 'numeric', 'between:0,4'],
+            // Groups of courses to take before: any one group, all of its courses.
+            'courses.*.prerequisites' => ['sometimes', 'array', 'max:10'],
+            'courses.*.prerequisites.*' => ['required', 'array', 'min:1', 'max:20'],
+            'courses.*.prerequisites.*.*.course_code' => ['required', 'string', 'max:50'],
+            'courses.*.prerequisites.*.*.course_name_th' => ['nullable', 'string', 'max:255'],
+            'courses.*.prerequisites.*.*.concurrent_allowed' => ['required', 'boolean'],
             'courses.*.grade' => [
                 'required',
                 'string',

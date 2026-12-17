@@ -44,6 +44,14 @@ class StudentSearchAndUpdateTest extends TestCase
             'id' => 2, 'student_code' => '6500000002',
             'first_name_th' => 'สมชาย', 'last_name_th' => 'มีสุข',
         ]);
+        $this->insertStudent([
+            'id' => 3, 'student_code' => '6500000003', 'title_id' => DB::table('titles')->where('title_abbr_th', 'น.ส.')->value('id'),
+            'first_name_th' => 'วิภา', 'last_name_th' => 'ทองแท้',
+        ]);
+        $this->insertStudent([
+            'id' => 4, 'student_code' => '6500000004', 'title_id' => DB::table('titles')->where('title_abbr_th', 'นาง')->value('id'),
+            'first_name_th' => 'วิภา', 'last_name_th' => 'ทองแท้',
+        ]);
 
         $this->withToken(app(JwtIssuer::class)->issue([
             'role' => ['admin'],
@@ -67,6 +75,12 @@ class StudentSearchAndUpdateTest extends TestCase
             'last name' => ['ใจดี', [1]],
             'student code' => ['0000002', [2]],
             'id card' => ['1100000000001', [1]],
+            'name as listed, with the title' => ['น.ส.วิภา ทองแท้', [3]],
+            'title apart from the name' => ['น.ส. วิภา ทองแท้', [3]],
+            'title in full' => ['นางสาววิภา', [3]],
+            'title that starts another title' => ['นางวิภา', [4]],
+            'title only' => ['น.ส.', []],
+            'title of someone else' => ['น.ส.สมชาย', []],
             'names of two students' => ['ใจดี มีสุข', []],
             'percent sign is literal' => ['%', []],
             'underscore is literal' => ['_', []],

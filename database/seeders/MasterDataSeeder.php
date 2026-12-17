@@ -29,10 +29,10 @@ class MasterDataSeeder extends Seeder
         ]);
 
         $this->insertMissing('admission_channels', $this->named('channel_name', [
-            1 => 'Portfolio',
-            2 => 'โควตา',
-            3 => 'รับตรงร่วมกัน',
-            4 => 'Admission',
+            1 => 'แฟ้มสะสมผลงาน (Portfolio)',
+            2 => 'รับตรงเขตพื้นที่ (Quota)',
+            3 => 'รับตรงร่วมกัน (Admission)',
+            4 => 'รับตรงอิสระ (Direct Admission)',
         ]));
 
         $this->insertMissing('note_types', $this->named('note', [

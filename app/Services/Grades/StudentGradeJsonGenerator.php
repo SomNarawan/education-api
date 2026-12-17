@@ -211,14 +211,7 @@ class StudentGradeJsonGenerator
         [$planRows, $totalCredits] = $this->studyPlanPayload->coursesAndTotalCredits($planResponse, $studyPlanId);
         $hourNodeIds = $this->studyPlans->hourRequirementNodeIds($studyPlanId);
 
-        $planRows = array_map(fn (array $row): array => [
-            ...$row,
-            'credit_unit' => in_array((int) ($row['curriculum_structure_node_id'] ?? 0), $hourNodeIds, true)
-                ? 'hours'
-                : 'credits',
-        ], $planRows);
-
-        return [$planRows, $totalCredits];
+        return [PlanSlots::withCreditUnits($planRows, $hourNodeIds), $totalCredits];
     }
 
     private function writeGeneratedData(
