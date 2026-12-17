@@ -587,7 +587,7 @@ erDiagram
 หน้า Advisor Dashboard และ Department Dashboard (`/api/students/advisor-summary` และ `/api/students/department-dashboard`)
 อ่านข้อมูลนิสิตจาก `student_dw` เวอร์ชัน 1.1: อาจารย์ที่ปรึกษา สถานะ ชั้นปี GPAX เกรด แผนการเรียน และสถานะตามแผน
 ที่ยังมาจาก Education มีแค่รหัสนิสิตในระบบ (ใช้กดเปิดหน้านิสิต) รหัสวิชาสำหรับถามวิชาที่ต้องเรียนก่อน สิทธิ์ผู้ใช้
-และปฏิทินการศึกษา ภาควิชาจับคู่ด้วยชื่อภาษาไทย และอาจารย์จับคู่ `dim_advisor.advisor_code` กับรหัสผู้ใช้ (nontri id)
+และปฏิทินการศึกษา ภาควิชาจับคู่ด้วยเลข โดย `dim_department.department_key` ต้องเป็นเลขเดียวกับ `system_departments.id` ของ Education และอาจารย์จับคู่ `dim_advisor.advisor_code` กับรหัสผู้ใช้ (nontri id)
 ตั้งค่า `ADVISOR_DW_HOST`, `ADVISOR_DW_PORT`, `ADVISOR_DW_DATABASE`,
 `ADVISOR_DW_USERNAME`, `ADVISOR_DW_PASSWORD` ด้วยค่าฐานรายงานของแต่ละ environment
 และให้ Education API เข้าถึง host ของฐานรายงานได้ ถ้าไม่ได้ตั้ง `ADVISOR_DW_HOST` dashboard จะเปิดได้แต่ไม่มีข้อมูล

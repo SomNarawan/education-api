@@ -15,6 +15,9 @@ use Throwable;
  * plan, plan status) comes from the warehouse. Only the id is that of Education,
  * so that the pages can still open a student, and the id of the study plan.
  *
+ * The department_key of the warehouse is the id of the department in Education
+ * (system_departments.id): whoever fills the warehouse has to use those numbers.
+ *
  * Without a configured warehouse there are simply no students: the pages show
  * that they have no data. A configured warehouse that cannot be reached is an error.
  */
@@ -42,11 +45,9 @@ class WarehouseStudents
         if ($teacherId === null && $departmentId === null) {
             return collect();
         }
-        $departmentKey = $departmentId === null ? null : $this->departmentKey($departmentId);
-
         $rows = collect($this->students())
             ->filter(fn (object $row): bool => ($teacherId === null || $row->teacher_id === $teacherId)
-                && ($departmentKey === null || $row->department_key === $departmentKey)
+                && ($departmentId === null || $row->department_key === $departmentId)
                 && ($curriculumIds === null || in_array($row->curriculum_id, $curriculumIds, true)))
             ->sortBy('student_code')
             ->values();
@@ -77,10 +78,8 @@ class WarehouseStudents
     /** @return list<array{teacher_id: string, teacher_full_name: string|null, student_count: int}> */
     public function advisors(?int $departmentId = null): array
     {
-        $departmentKey = $departmentId === null ? null : $this->departmentKey($departmentId);
-
         return collect($this->students())
-            ->filter(fn (object $row): bool => $row->teacher_id !== null && ($departmentKey === null || $row->department_key === $departmentKey))
+            ->filter(fn (object $row): bool => $row->teacher_id !== null && ($departmentId === null || $row->department_key === $departmentId))
             ->groupBy('teacher_id')
             ->map(fn (Collection $rows, string $teacherId): array => ['teacher_id' => $teacherId,
                 'teacher_full_name' => $rows->first()->teacher_full_name, 'student_count' => $rows->count()])
@@ -105,8 +104,7 @@ class WarehouseStudents
         if (! $this->configured()) {
             return [];
         }
-        $departmentKey = $this->departmentKey($departmentId);
-        $used = collect($this->students())->where('department_key', $departmentKey)->pluck('curriculum_id')->unique()->all();
+        $used = collect($this->students())->where('department_key', $departmentId)->pluck('curriculum_id')->unique()->all();
 
         return $this->db()->table('dim_curriculum as curriculum')
             ->join('dim_department as department', 'department.department_key', '=', 'curriculum.department_key')
@@ -274,18 +272,6 @@ class WarehouseStudents
         }
 
         return $this->students;
-    }
-
-    /** The department of the warehouse with the same name as the department of Education. */
-    private function departmentKey(int $departmentId): int
-    {
-        if (! $this->configured()) {
-            return -1;
-        }
-        $name = DB::table('system_departments')->where('id', $departmentId)->value('th_name');
-        $key = $name === null ? null : $this->db()->table('dim_department')->where('department_name_th', $name)->value('department_key');
-
-        return $key === null ? -1 : (int) $key;
     }
 
     private function configured(): bool

@@ -113,6 +113,15 @@ class WarehouseDashboardTest extends TestCase
             ->assertJsonPath('message', 'เชื่อมต่อฐานข้อมูล student_dw ไม่ได้ กรุณาลองใหม่ภายหลัง');
     }
 
+    public function test_the_department_is_matched_by_its_number_not_by_its_name(): void
+    {
+        DB::connection('advisor_dw')->table('dim_department')->where('department_key', 1)->update(['department_name_th' => 'ภาควิชาสะกดอีกแบบ']);
+
+        $headers = $this->headers(['teacher', 'department_head'], 'head', 1);
+
+        $this->assertSame(2, $this->withHeaders($headers)->getJson(self::DEPARTMENT_URL)->assertOk()->json('data.totals.all'));
+    }
+
     private function data(string $url, string $teacher): array
     {
         return $this->withHeaders($this->headers(['teacher'], $teacher))->getJson($url)->assertOk()->json('data');
