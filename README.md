@@ -584,11 +584,13 @@ erDiagram
 
 ## Advisor Dashboard กับ student_dw
 
-`GET /api/students/advisor-dashboard/v2/course-backlog` ใช้สำหรับตรวจยอดกับข้อมูลที่ sync เข้า
-`student_dw` เวอร์ชัน 1.1 ตั้งค่า `ADVISOR_DW_HOST`, `ADVISOR_DW_PORT`, `ADVISOR_DW_DATABASE`,
+หน้า Advisor Dashboard และ Department Dashboard (`/api/students/advisor-summary` และ `/api/students/department-dashboard`)
+อ่านข้อมูลนิสิตจาก `student_dw` เวอร์ชัน 1.1: อาจารย์ที่ปรึกษา สถานะ ชั้นปี GPAX เกรด แผนการเรียน และสถานะตามแผน
+ที่ยังมาจาก Education มีแค่รหัสนิสิตในระบบ (ใช้กดเปิดหน้านิสิต) รหัสวิชาสำหรับถามวิชาที่ต้องเรียนก่อน สิทธิ์ผู้ใช้
+และปฏิทินการศึกษา ภาควิชาจับคู่ด้วยชื่อภาษาไทย และอาจารย์จับคู่ `dim_advisor.advisor_code` กับรหัสผู้ใช้ (nontri id)
+ตั้งค่า `ADVISOR_DW_HOST`, `ADVISOR_DW_PORT`, `ADVISOR_DW_DATABASE`,
 `ADVISOR_DW_USERNAME`, `ADVISOR_DW_PASSWORD` ด้วยค่าฐานรายงานของแต่ละ environment
-และให้ Education API เข้าถึง host ของฐานรายงานได้ หน้า Advisor ปัจจุบันยังใช้ข้อมูลจาก
-`/api/students/advisor-summary` เป็นค่าหลักจนกว่าจะเทียบยอดกับข้อมูลที่ sync แล้ว
+และให้ Education API เข้าถึง host ของฐานรายงานได้ ถ้าไม่ได้ตั้ง `ADVISOR_DW_HOST` dashboard จะเปิดได้แต่ไม่มีข้อมูล
 
 ตั้งค่าชุดเดียวกันได้ทั้งในเครื่องและบน server
 
@@ -597,7 +599,6 @@ erDiagram
   `backend` เข้าถึงได้ ใส่ค่าใน `.env.localdeploy` แล้วสร้าง container `backend` ใหม่เพื่อรับค่าที่เปลี่ยน
 - บน server ให้ตั้งค่าสำหรับ MySQL ของสภาพแวดล้อมนั้นผ่าน environment ของ Education API
   โดยใช้เพียงชื่อ host ใน `ADVISOR_DW_HOST` และแยกพอร์ตไว้ที่ `ADVISOR_DW_PORT`
-- เว้น `ADVISOR_DW_HOST` ว่างได้ ถ้าสภาพแวดล้อมนั้นยังไม่มีฐานรายงาน `v2/course-backlog` จะตอบ 503
 
 | พารามิเตอร์ | ข้อมูลที่ API คืน |
 |---|---|
@@ -613,7 +614,7 @@ erDiagram
 
 `GET /api/students/advisor-dashboard/source-status/cmis` ตรวจว่า CMIS ตอบคำขอวิชาที่ต้องเรียนก่อนได้หรือไม่ (`ready`, `unavailable` หรือ `not_configured`) หน้าเว็บใช้ผลนี้ในคอลัมน์วิชาที่ต้องเรียนก่อน
 
-Education ไม่มีตารางของตัวเองใน `student_dw` และไม่เขียนลงฐานนี้เองโดยอัตโนมัติ ตัว API อ่านอย่างเดียวผ่าน `GET /api/students/advisor-dashboard/v2/course-backlog` บัญชีใน `ADVISOR_DW_USERNAME` จึงต้องการสิทธิ์ `SELECT` เท่านั้น
+Education ไม่มีตารางของตัวเองใน `student_dw` และไม่เขียนลงฐานนี้เองโดยอัตโนมัติ ตัว API อ่านอย่างเดียว บัญชีใน `ADVISOR_DW_USERNAME` จึงต้องการสิทธิ์ `SELECT` เท่านั้น
 
 ### คัดลอกข้อมูลนิสิตจาก Education ลง `student_dw`
 

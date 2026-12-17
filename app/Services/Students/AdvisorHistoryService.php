@@ -138,7 +138,7 @@ class AdvisorHistoryService
         return is_array($attempts) ? array_values(array_filter($attempts, 'is_array')) : [];
     }
 
-    private function cacheKey(Collection $students, bool $includeAdvisorTrends): string
+    protected function cacheKey(Collection $students, bool $includeAdvisorTrends): string
     {
         return 'advisor-history:v8:'.hash('sha256', $students->toJson()).($includeAdvisorTrends ? ':department-trends' : '');
     }
@@ -499,7 +499,7 @@ class AdvisorHistoryService
      *
      * @return array{plan_status: string, pending_courses: ?array, unassessed: array, unit_reviews: array, curriculum_unavailable: bool}
      */
-    private function standing(array $attempts, ?array $plan, int $year, int $semester, int $studyYear, bool $unitReviewsOnly = false): array
+    protected function standing(array $attempts, ?array $plan, int $year, int $semester, int $studyYear, bool $unitReviewsOnly = false): array
     {
         $slots = is_array($plan['data'] ?? null) ? $plan['data'] : null;
         if ($slots === null || $slots === []) {

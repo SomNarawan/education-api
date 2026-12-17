@@ -7,6 +7,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\BuildsSchoolRecords;
+use Tests\Concerns\ReadsEducationDashboardData;
 use Tests\TestCase;
 
 /**
@@ -17,6 +18,7 @@ use Tests\TestCase;
 class AdvisorDashboardStatusTest extends TestCase
 {
     use BuildsSchoolRecords;
+    use ReadsEducationDashboardData;
     use RefreshDatabase;
 
     private const ADVISOR_URL = 'http://localhost/api/students/advisor-summary';
@@ -29,6 +31,7 @@ class AdvisorDashboardStatusTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->readDashboardsFromEducation();
 
         Storage::fake('local');
         config(['jwt.secret' => 'test-jwt-secret', 'jwt.require_expiration' => true, 'mock_login.enabled' => true]);

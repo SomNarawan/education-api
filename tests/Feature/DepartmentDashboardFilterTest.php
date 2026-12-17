@@ -7,6 +7,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\BuildsSchoolRecords;
+use Tests\Concerns\ReadsEducationDashboardData;
 use Tests\TestCase;
 
 /**
@@ -17,6 +18,7 @@ use Tests\TestCase;
 class DepartmentDashboardFilterTest extends TestCase
 {
     use BuildsSchoolRecords;
+    use ReadsEducationDashboardData;
     use RefreshDatabase;
 
     private const URL = 'http://localhost/api/students/department-dashboard';
@@ -27,6 +29,7 @@ class DepartmentDashboardFilterTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->readDashboardsFromEducation();
 
         Storage::fake('local');
         config(['jwt.secret' => 'test-jwt-secret', 'jwt.require_expiration' => true, 'mock_login.enabled' => true,

@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\BuildsSchoolRecords;
+use Tests\Concerns\ReadsEducationDashboardData;
 use Tests\TestCase;
 
 class AdvisorSummaryTest extends TestCase
@@ -17,6 +18,7 @@ class AdvisorSummaryTest extends TestCase
     use BuildsSchoolRecords {
         insertStudent as insertSchoolStudent;
     }
+    use ReadsEducationDashboardData;
     use RefreshDatabase;
 
     private const URL = 'http://localhost/api/students/advisor-summary';
@@ -28,6 +30,7 @@ class AdvisorSummaryTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->readDashboardsFromEducation();
 
         // Plan status is read from the per-student JSON files: never the real ones.
         Storage::fake('local');

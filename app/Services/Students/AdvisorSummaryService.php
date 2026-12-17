@@ -72,6 +72,13 @@ class AdvisorSummaryService
             ->all();
     }
 
+    protected function teacherName(string $teacherId, ?int $departmentId): ?string
+    {
+        return DB::table('students')->where('teacher_id', $teacherId)
+            ->when($departmentId !== null, fn ($query) => $query->where('system_department_id', $departmentId))
+            ->value('teacher_full_name');
+    }
+
     /**
      * The non-deleted students of an advisor, with the columns the overview and
      * the history need.
@@ -268,11 +275,7 @@ class AdvisorSummaryService
 
         return [
             'teacher_id' => $teacherId,
-            'teacher_full_name' => $teacherId === null
-                ? null
-                : DB::table('students')->where('teacher_id', $teacherId)
-                    ->when($departmentId !== null, fn ($query) => $query->where('system_department_id', $departmentId))
-                    ->value('teacher_full_name'),
+            'teacher_full_name' => $teacherId === null ? null : $this->teacherName($teacherId, $departmentId),
             'totals' => $totals,
             'studying_gpax' => $studyingGpax,
             'graduated_gpax' => $graduatedGpax,
@@ -425,7 +428,7 @@ class AdvisorSummaryService
         return $planYears !== null && $row->study_year !== null && (int) $row->study_year > $planYears;
     }
 
-    private function planStatusOf(?array $pending): string
+    protected function planStatusOf(?array $pending): string
     {
         if (! empty($pending['confirmed'])) {
             return self::PLAN_OFF;
@@ -446,7 +449,7 @@ class AdvisorSummaryService
         ];
     }
 
-    private function pendingCoursesOf(int $studentId, string $studentCode, int $studyPlanId): ?array
+    protected function pendingCoursesOf(int $studentId, string $studentCode, int $studyPlanId): ?array
     {
         try {
             $notPass = $this->jsonFiles->read(StudentDataPaths::enrollmentsNotPass($studentId));
