@@ -36,6 +36,7 @@ services:
     environment:
       APP_KEY: ${APP_KEY}
       APP_ENV: ${APP_ENV:-local}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Bangkok}
       APP_DEBUG: ${APP_DEBUG:-true}
       APP_URL: ${APP_URL:-http://localhost:3009}
       # Fixed on purpose, not read from .env. Grade imports run in the
@@ -54,6 +55,11 @@ services:
       DB_HOST: mysql
       DB_PORT: 3306
       DB_DATABASE: education_dss
+      ADVISOR_DW_HOST: ${ADVISOR_DW_HOST:-}
+      ADVISOR_DW_PORT: ${ADVISOR_DW_PORT:-3306}
+      ADVISOR_DW_DATABASE: ${ADVISOR_DW_DATABASE:-student_dw}
+      ADVISOR_DW_USERNAME: ${ADVISOR_DW_USERNAME:-}
+      ADVISOR_DW_PASSWORD: ${ADVISOR_DW_PASSWORD:-}
       DB_USERNAME: root
       DB_PASSWORD: ${DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}

@@ -52,6 +52,33 @@ class CmisService implements CmisApi
         ])['data'];
     }
 
+    public function prerequisitesStatus(): string
+    {
+        if (! config('cmis.url')) {
+            return 'not_configured';
+        }
+
+        try {
+            // A valid ID with no match also returns a list. Probe the same
+            // endpoint that serves the column without fetching the catalog.
+            $this->getSubjectPrerequisites([1], timeout: 3);
+
+            return 'ready';
+        } catch (RuntimeException) {
+            return 'unavailable';
+        }
+    }
+
+    public function getSubjectPrerequisites(array $subjectIds, ?int $timeout = null): array
+    {
+        $payload = $this->request('subject_prerequisites', ['subject_ids' => implode(',', $subjectIds)], $timeout);
+        if (! array_is_list($payload)) {
+            throw new RuntimeException('CMIS service returned invalid subject prerequisites');
+        }
+
+        return $payload;
+    }
+
     private function get(string $endpointKey, array $query): array
     {
         $payload = $this->request($endpointKey, $query);
@@ -65,13 +92,13 @@ class CmisService implements CmisApi
         return $payload;
     }
 
-    private function request(string $endpointKey, array $query): array
+    private function request(string $endpointKey, array $query, ?int $timeout = null): array
     {
         try {
             $response = Http::withOptions([
                 'verify' => (bool) config('cmis.verify_ssl', true),
             ])->acceptJson()
-                ->timeout((int) config('cmis.timeout', 15))
+                ->timeout($timeout ?? (int) config('cmis.timeout', 15))
                 ->get($this->apiUrl($endpointKey), $query);
         } catch (ConnectionException $exception) {
             throw new CmisRequestException('Unable to connect to the CMIS service.', previous: $exception);
