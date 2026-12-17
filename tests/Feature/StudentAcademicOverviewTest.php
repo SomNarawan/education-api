@@ -211,6 +211,62 @@ class StudentAcademicOverviewTest extends TestCase
             ->assertJsonPath('data.pending_courses.*.ungraded_study_period', ['ปีที่ 2 ภาคต้น', 'ปีที่ 2 ภาคต้น']);
     }
 
+    public function test_courses_come_with_what_must_be_taken_before(): void
+    {
+        $condition = fn (string $code, bool $concurrent = false): array => [
+            'subject_id' => 1, 'course_code' => $code, 'course_name' => "ชื่อ {$code}", 'concurrent_allowed' => $concurrent, 'note' => 'ภายใน',
+        ];
+        $this->storeJson('data/study_plans/3/courses.json', [[
+            'curriculum_plan_id' => 3,
+            'data' => [
+                [...$this->planRow('BBB202', 3), 'prerequisites' => [
+                    ['group_no' => 1, 'conditions' => [$condition('AAA201'), $condition('C301', true)]],
+                    ['group_no' => 2, 'conditions' => [$condition('D401')]],
+                ]],
+                [...$this->planRow('C301', 3), 'plan_study_year' => 1, 'prerequisites' => [
+                    ['group_no' => 1, 'conditions' => [$condition('X101')]],
+                ]],
+                [...$this->planRow('E501', 3), 'prerequisites' => null],
+            ],
+        ]]);
+
+        $data = $this->overview()->assertOk()->json('data');
+        $expected = fn (string $code, bool $concurrent = false): array => [
+            'course_code' => $code, 'course_name_th' => "ชื่อ {$code}", 'concurrent_allowed' => $concurrent,
+        ];
+
+        $this->assertSame([
+            'BBB202' => [[$expected('AAA201'), $expected('C301', true)], [$expected('D401')]],
+            'E501' => [],
+        ], array_column($data['next_term']['courses'], 'prerequisites', 'course_code'));
+        $this->assertSame([
+            '-' => [], '01355101' => [], 'C301' => [[$expected('X101')]],
+        ], array_column($data['pending_courses'], 'prerequisites', 'course_code'));
+    }
+
+    public function test_a_saved_prediction_keeps_the_prerequisites(): void
+    {
+        $token = app(JwtIssuer::class)->issue([
+            'role' => ['student'], 'current_role' => 'student', 'nontri_id' => '6600000001',
+            'iat' => time(), 'exp' => time() + 3600,
+        ]);
+        $prerequisites = [[['course_code' => 'AAA201', 'course_name_th' => 'วิชา ก', 'concurrent_allowed' => false]]];
+        $course = ['name' => 'วิชา', 'credits' => 3, 'source' => 'next-semester', 'grade' => 'A'];
+        $body = fn (mixed $first): array => ['study_year' => 2, 'semester' => 'ภาคต้น', 'semester_order' => 1, 'courses' => [
+            [...$course, 'code' => 'BBB202', 'prerequisites' => $first],
+            [...$course, 'code' => 'E501', 'prerequisites' => []],
+            [...$course, 'code' => 'F601'],
+        ]];
+
+        $this->withToken($token)->postJson('/api/grade-calculations', $body($prerequisites))->assertCreated();
+        $this->withToken($token)->getJson('/api/grade-calculations/latest')
+            ->assertOk()
+            ->assertJsonPath('data.courses.*.prerequisites', [$prerequisites, [], []]);
+
+        $this->withToken($token)->postJson('/api/grade-calculations', $body([[['course_name_th' => 'ไม่มีรหัส']]]))
+            ->assertUnprocessable();
+    }
+
     private function overview(): TestResponse
     {
         $token = app(JwtIssuer::class)->issue([

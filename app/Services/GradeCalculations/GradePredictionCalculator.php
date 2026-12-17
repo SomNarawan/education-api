@@ -50,6 +50,12 @@ class GradePredictionCalculator
             'course_group_gpa' => isset($course['course_group_gpa'])
                 ? round((float) $course['course_group_gpa'], 4)
                 : null,
+            // Kept as they were on the day: the plan may change later.
+            'prerequisites' => array_map(fn (array $group): array => array_map(fn (array $condition): array => [
+                'course_code' => trim($condition['course_code']),
+                'course_name_th' => $condition['course_name_th'] ?? null,
+                'concurrent_allowed' => (bool) $condition['concurrent_allowed'],
+            ], array_values($group)), array_values($course['prerequisites'] ?? [])),
             'grade' => $course['grade'],
             'grade_points' => round(self::GRADE_POINTS[$course['grade']] * $credits, 2),
         ];

@@ -70,11 +70,11 @@ class StudentAcademicOverviewService
             'latest_gpa' => $baseline['gpa'],
             'latest_completed_term' => $this->latestCompletedTerm($history),
             'academic_history' => $history,
-            'pending_courses' => $this->pendingCourses($pendingRows),
+            'pending_courses' => $this->withPrerequisites($this->pendingCourses($pendingRows), $planRows),
             'next_term' => [
                 ...$nextTerm,
                 'source_import_id' => $this->sourceImportId($attemptPayload),
-                'courses' => $this->nextTermCourses($slots, $attempts, $nextTerm),
+                'courses' => $this->withPrerequisites($this->nextTermCourses($slots, $attempts, $nextTerm), $planRows),
             ],
             'missing_sections' => array_values(array_unique($missingSections)),
         ];
@@ -156,7 +156,7 @@ class StudentAcademicOverviewService
             'student_id' => (int) $student->id,
             'student_code' => $studentCode,
             'source_import_id' => $this->sourceImportId($attemptPayload),
-            'courses' => $courses,
+            'courses' => $this->withPrerequisites($courses, $planRows),
             'missing_sections' => array_values(array_unique($missingSections)),
         ];
     }
@@ -479,6 +479,66 @@ class StudentAcademicOverviewService
             'course_sub_category' => $this->nullableString($context['course_sub_category'] ?? null),
             'course_group' => $this->nullableString($context['course_group'] ?? null),
         ];
+    }
+
+    /**
+     * Adds what must be taken before each course, as the plan states it:
+     * groups of courses, where any one group is enough and needs all of its
+     * courses. Empty when there is nothing, or the row is not a course.
+     */
+    private function withPrerequisites(array $courses, array $planRows): array
+    {
+        $byCode = [];
+
+        foreach ($planRows as $row) {
+            foreach ([$row, ...(is_array($row['courses'] ?? null) ? $row['courses'] : [])] as $subject) {
+                if (! is_array($subject) || ! is_numeric($subject['subject_id'] ?? null)) {
+                    continue;
+                }
+
+                $courseCode = $this->normalizeCourseCode($subject['course_code'] ?? null);
+                $groups = $this->prerequisiteGroups($subject['prerequisites'] ?? null);
+
+                if ($courseCode !== null && $groups !== []) {
+                    $byCode[$courseCode] ??= $groups;
+                }
+            }
+        }
+
+        return array_map(fn (array $course): array => [
+            ...$course,
+            'prerequisites' => $byCode[$this->normalizeCourseCode($course['course_code']) ?? ''] ?? [],
+        ], $courses);
+    }
+
+    /**
+     * @return list<list<array{course_code: string, course_name_th: string|null, concurrent_allowed: bool}>>
+     */
+    private function prerequisiteGroups(mixed $prerequisites): array
+    {
+        $groups = [];
+
+        foreach (is_array($prerequisites) ? $prerequisites : [] as $group) {
+            $conditions = [];
+
+            foreach (is_array($group['conditions'] ?? null) ? $group['conditions'] : [] as $condition) {
+                $courseCode = $this->nullableString($condition['course_code'] ?? null);
+
+                if ($courseCode !== null) {
+                    $conditions[] = [
+                        'course_code' => $courseCode,
+                        'course_name_th' => $this->nullableString($condition['course_name'] ?? null),
+                        'concurrent_allowed' => (bool) ($condition['concurrent_allowed'] ?? false),
+                    ];
+                }
+            }
+
+            if ($conditions !== []) {
+                $groups[] = $conditions;
+            }
+        }
+
+        return $groups;
     }
 
     private function excludeCourseCode(array &$excludedCodes, mixed $courseCode): void

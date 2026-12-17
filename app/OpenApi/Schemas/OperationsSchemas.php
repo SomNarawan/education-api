@@ -22,6 +22,15 @@ use OpenApi\Spec as OA;
                 new OA\Property(property: 'source', schema: new OA\Schema(type: OA\Type::String)),
                 new OA\Property(property: 'course_group', schema: new OA\Schema(type: [OA\Type::String, OA\Type::Null], maxLength: 255)),
                 new OA\Property(property: 'course_group_gpa', schema: new OA\Schema(type: [OA\Type::Number, OA\Type::Null], minimum: 0, maximum: 4)),
+                new OA\Property(property: 'prerequisites', schema: new OA\Schema(type: OA\Type::Array, maxItems: 10, description: 'Groups of courses to take before: any one group, all of its courses.', items: new OA\Schema(type: OA\Type::Array, minItems: 1, maxItems: 20, items: new OA\Schema(
+                    type: OA\Type::Object,
+                    required: ['course_code', 'concurrent_allowed'],
+                    properties: [
+                        new OA\Property(property: 'course_code', schema: new OA\Schema(type: OA\Type::String, maxLength: 50)),
+                        new OA\Property(property: 'course_name_th', schema: new OA\Schema(type: [OA\Type::String, OA\Type::Null], maxLength: 255)),
+                        new OA\Property(property: 'concurrent_allowed', schema: new OA\Schema(type: OA\Type::Boolean)),
+                    ],
+                )))),
                 new OA\Property(property: 'grade', schema: new OA\Schema(type: [OA\Type::String, OA\Type::Null])),
             ],
         ))),
