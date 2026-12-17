@@ -3,6 +3,7 @@
 namespace App\Services\Students;
 
 use App\Models\Student;
+use App\Models\Title;
 use App\Services\Concerns\SearchesByKeyword;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -97,13 +98,60 @@ class StudentQueryService
 
     /**
      * Every word must match one of the columns, so "สมชาย ใจดี" finds the
-     * student whose first and last names are those words.
+     * student whose first and last names are those words. The list shows names
+     * with their title ("น.ส.สมหญิง ใจดี"), so a title in front is accepted too.
      */
     private function applyTextSearch(Builder $query, string $searchText): void
     {
-        foreach ($this->words($searchText) as $word) {
+        $searchText = implode(' ', $this->words($searchText));
+
+        $query->where(function (Builder $matches) use ($searchText): void {
+            $matches->where(fn (Builder $names) => $this->whereEveryWord($names, $searchText));
+
+            foreach ($this->textsAfterTitle($searchText) as $titleId => $name) {
+                $matches->orWhere(function (Builder $titled) use ($titleId, $name): void {
+                    $titled->where('title_id', $titleId);
+                    $this->whereEveryWord($titled, $name);
+                });
+            }
+        });
+    }
+
+    private function whereEveryWord(Builder $query, string $text): void
+    {
+        foreach ($this->words($text) as $word) {
             $this->whereAnyLike($query, self::SEARCH_COLUMNS, $word);
         }
+    }
+
+    /**
+     * What follows the title, for each title the text starts with: "นางสาว..."
+     * starts with both "นาง" and "นางสาว". A title alone gives nothing: it
+     * would list every student who has it.
+     *
+     * @return array<int, string> by title id
+     */
+    private function textsAfterTitle(string $searchText): array
+    {
+        $texts = [];
+
+        foreach (Title::query()->get(['id', 'title_abbr_th', 'title_name_th']) as $title) {
+            foreach ([$title->title_abbr_th, $title->title_name_th] as $label) {
+                $label = implode(' ', $this->words((string) $label));
+
+                if ($label === '' || ! str_starts_with($searchText, $label)) {
+                    continue;
+                }
+
+                $name = trim(substr($searchText, strlen($label)));
+
+                if ($name !== '') {
+                    $texts[$title->id] = $name;
+                }
+            }
+        }
+
+        return $texts;
     }
 
     private function applyNoteSearch(
