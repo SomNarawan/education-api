@@ -85,6 +85,16 @@ class StudentWriteRequest extends FormRequest
                 'max:255',
             ],
             'student_status_id' => $this->requiredRules(['integer', 'exists:student_statuses,id']),
+            'student_sub_status_id' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                Rule::exists('student_sub_statuses', 'id')->where(
+                    'student_status_id',
+                    $this->input('student_status_id')
+                        ?? Student::query()->whereKey($studentId)->value('student_status_id'),
+                ),
+            ],
             'admission_channel_id' => $this->requiredRules(['integer', 'exists:admission_channels,id']),
             'high_school_id' => ['sometimes', 'nullable', 'integer', 'exists:high_schools,id'],
             'curriculum_id' => $this->requiredRules(['integer', 'min:1']),
@@ -142,6 +152,7 @@ class StudentWriteRequest extends FormRequest
             'teacher_id' => 'รหัสอาจารย์ที่ปรึกษา',
             'teacher_full_name' => 'ชื่ออาจารย์ที่ปรึกษา',
             'student_status_id' => 'สถานภาพนิสิต',
+            'student_sub_status_id' => 'สถานะย่อย',
             'admission_channel_id' => 'ช่องทางการรับเข้า',
             'high_school_id' => 'โรงเรียนเดิม',
             'curriculum_id' => 'หลักสูตร',

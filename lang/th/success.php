@@ -56,6 +56,7 @@ return [
             'channel_name' => 'ช่องทางการรับเข้า',
             'relationship_name' => 'ความสัมพันธ์',
             'status_name' => 'สถานะนิสิต',
+            'sub_status_name' => 'สถานะย่อย',
             'note' => 'ประเภทบันทึก',
         ],
     ],

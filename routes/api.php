@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\StudentGradeController;
 use App\Http\Controllers\Api\StudentImportController;
 use App\Http\Controllers\Api\StudentJsonDataController;
 use App\Http\Controllers\Api\StudentStatusController;
+use App\Http\Controllers\Api\StudentSubStatusController;
 use App\Http\Controllers\Api\SyncController;
 use App\Http\Controllers\Api\SystemDepartmentController;
 use App\Http\Controllers\Api\SystemFacultyController;
@@ -69,7 +70,7 @@ $masterDataRoutes = [
     'admission-channels' => AdmissionChannelController::class,
     'high-schools' => HighSchoolController::class,
     'relationships' => RelationshipController::class,
-    'student-statuses' => StudentStatusController::class,
+    'student-sub-statuses' => StudentSubStatusController::class,
     'note-types' => NoteTypeController::class,
 ];
 
@@ -86,6 +87,11 @@ foreach ($masterDataRoutes as $prefix => $controller) {
         });
     });
 }
+
+// Read only: the code relies on the main statuses, so admins manage what is
+// under them (student-sub-statuses) instead.
+Route::get('/student-statuses', [StudentStatusController::class, 'index']);
+Route::get('/student-statuses/{id}', [StudentStatusController::class, 'show'])->whereNumber('id');
 
 Route::get('/curriculum-categories', [CurriculumCategoryController::class, 'index']);
 

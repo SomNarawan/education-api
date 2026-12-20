@@ -60,7 +60,7 @@ class RoleAuthorizationTest extends TestCase
             ['POST', '/api/system-faculties/sync'],
         ];
 
-        foreach (['titles', 'admission-channels', 'high-schools', 'relationships', 'student-statuses', 'note-types'] as $prefix) {
+        foreach (['titles', 'admission-channels', 'high-schools', 'relationships', 'student-sub-statuses', 'note-types'] as $prefix) {
             $endpoints[] = ['POST', "/api/{$prefix}"];
             $endpoints[] = ['PUT', "/api/{$prefix}/1"];
             $endpoints[] = ['PATCH', "/api/{$prefix}/1"];

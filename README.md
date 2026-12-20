@@ -176,12 +176,12 @@ php artisan migrate --seed
 ข้อมูลตั้งต้น `php artisan db:seed --force` รันซ้ำได้ทุกเมื่อ:
 
 - `ReferenceDataSeeder` จังหวัด อำเภอ ตำบล (`database/data/*.csv`) `sync_types` และ `import_types` — ถ้าแถวหายหรือถูกแก้จะถูกเติม/แก้กลับให้ตรงต้นฉบับ
-- `MasterDataSeeder` คำนำหน้า ช่องทางรับเข้า ประเภทบันทึก ความสัมพันธ์ สถานภาพนิสิต — เพิ่มเฉพาะแถวที่ยังไม่มี ไม่ทับค่าที่ admin แก้ไว้
+- `MasterDataSeeder` คำนำหน้า ช่องทางรับเข้า ประเภทบันทึก ความสัมพันธ์ สถานภาพนิสิต สถานะย่อย และ `HighSchoolSeeder` โรงเรียน (`database/data/high_schools.csv`) — ค่าเริ่มต้นตามไฟล์ `master_data_*.xlsx` ของคณะ (ยกเว้นประเภทบันทึกและสถานะย่อย) ใส่เฉพาะตารางที่ยังว่าง ตารางที่มีข้อมูลแล้วจะไม่ถูกเพิ่มหรือแก้
 
-แก้โครงสร้างตารางในไฟล์ตั้งต้นของตารางนั้น (`create_<table>_table.php`) ไม่สร้าง migration ไฟล์ใหม่ ฐานข้อมูลใหม่จึงได้โครงสร้างล่าสุดจากไฟล์เดียว ส่วนฐานข้อมูลที่มีอยู่แล้ว:
+แก้โครงสร้างตารางในไฟล์ตั้งต้นของตารางนั้น (`create_<table>_table.php`) ฐานข้อมูลใหม่จึงได้โครงสร้างล่าสุดจากไฟล์เดียว ส่วนฐานข้อมูลที่เคย migrate แล้วจะไม่รันไฟล์เดิมซ้ำ ให้เพิ่ม migration ไฟล์ใหม่ที่ปรับตารางเดิมคู่กันไปด้วย (ดูตัวอย่าง `2026_12_20_000001_add_student_sub_status_and_trim_student_statuses.php`):
 
-- column, index หรือ foreign key ที่เพิ่ม: `php artisan migrate --force` เติมให้เอง
-- type, enum, nullable หรือ default ที่เปลี่ยน: `migrate` ไม่แก้ให้ ต้องเขียน SQL `ALTER TABLE` ไว้ใน commit message แล้วรันกับทุก environment ที่มีฐานข้อมูลอยู่แล้วก่อน deploy
+- column, index หรือ foreign key ที่เพิ่ม: เรียก `up()` ของไฟล์ตั้งต้นซ้ำ จะเติมเฉพาะส่วนที่ขาด
+- column ที่ตัดออก หรือ type, enum, nullable, default ที่เปลี่ยน: เขียนคำสั่งแก้ในไฟล์ใหม่ และต้องไม่มีผลกับฐานข้อมูลที่โครงสร้างตรงอยู่แล้ว
 
 หลังแก้ให้ตรวจด้วย `php artisan schema:diff` ว่าไม่เหลือ `-` หรือ `~`
 
@@ -193,7 +193,7 @@ Portal login ต้องมีตาราง `auth_sessions` — `docker compo
 
 ```text
 students, student_guardian_phone_histories,
-titles, student_statuses,
+titles, student_statuses, student_sub_statuses,
 admission_channels, high_schools, relationships, notes, note_types,
 imports, import_types, system_faculties, system_departments, sync_types,
 syncs, provinces, districts, subdistricts
@@ -489,6 +489,7 @@ erDiagram
         int study_plan_id "external CMIS id"
         int title_id FK
         int student_status_id FK
+        int student_sub_status_id FK
         int admission_channel_id FK
         int high_school_id FK
         int system_department_id FK
@@ -511,6 +512,11 @@ erDiagram
     }
     STUDENT_STATUSES {
         int id PK
+    }
+    STUDENT_SUB_STATUSES {
+        int id PK
+        int student_status_id FK
+        string sub_status_name
     }
     ADMISSION_CHANNELS {
         int id PK
@@ -563,6 +569,8 @@ erDiagram
     TITLES ||--o{ STUDENTS : title
     TITLES ||--o{ STUDENTS : guardian_title
     STUDENT_STATUSES ||--o{ STUDENTS : status
+    STUDENT_STATUSES ||--o{ STUDENT_SUB_STATUSES : sub_status
+    STUDENT_SUB_STATUSES ||--o{ STUDENTS : sub_status
     ADMISSION_CHANNELS ||--o{ STUDENTS : admission_channel
     RELATIONSHIPS ||--o{ STUDENTS : guardian_relationship
     HIGH_SCHOOLS ||--o{ STUDENTS : high_school

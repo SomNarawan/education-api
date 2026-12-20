@@ -8,10 +8,9 @@ class StudentStatus extends Model
 {
     protected $table = 'student_statuses';
 
+    public $timestamps = false;
+
     protected $fillable = [
         'status_name',
-        'status',
-        'created_by',
-        'updated_by',
     ];
 }

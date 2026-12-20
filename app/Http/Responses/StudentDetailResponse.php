@@ -37,6 +37,8 @@ class StudentDetailResponse extends JsonResource
             'teacher_full_name' => $this->teacher_full_name,
             'student_status_id' => $this->student_status_id,
             'student_status_name' => $this->studentStatus?->status_name,
+            'student_sub_status_id' => $this->student_sub_status_id,
+            'student_sub_status_name' => $this->studentSubStatus?->sub_status_name,
             'admission_channel_id' => $this->admission_channel_id,
             'admission_channel_name' => $this->admissionChannel?->channel_name,
             'guardian_title_id' => $this->guardian_title_id,

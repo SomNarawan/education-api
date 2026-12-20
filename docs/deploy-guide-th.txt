@@ -38,7 +38,8 @@
                                     foreign key ที่ขาด (ไม่ลบตาราง ไม่แก้ข้อมูลเดิม)
     - php artisan db:seed --force   ใส่ข้อมูลตั้งต้น (จังหวัด/อำเภอ/ตำบล, ประเภท sync,
                                     ประเภท import, คำนำหน้า, ช่องทางรับเข้า, ประเภท Note,
-                                    ความสัมพันธ์, สถานภาพนิสิต) รันซ้ำกี่ครั้งก็ได้
+                                    ความสัมพันธ์, สถานภาพนิสิต, โรงเรียน) รันซ้ำกี่ครั้งก็ได้
+                                    master data และโรงเรียนใส่เฉพาะตารางที่ยังว่าง
                                     ไม่ทับค่าที่ admin แก้ไว้
     - php artisan schema:diff       ตรวจว่าฐานข้อมูลตรงกับ migration หรือไม่ (ดูอย่างเดียว)
 
@@ -119,6 +120,17 @@
         $DC exec -u www-data backend php artisan migrate --force
         $DC exec -u www-data backend php artisan db:seed --force    (รันทุกครั้ง: เติมข้อมูลตั้งต้นที่เพิ่มใหม่ เช่นประเภท sync)
         เช็ก /api/health
+
+    รอบที่เพิ่ม "สถานะย่อย" (student_sub_statuses): migrate เพิ่ม column ใน students และตัด
+    column ที่ไม่ใช้แล้วของ student_statuses (สถานะเปิดปิด, ผู้สร้าง/ผู้แก้ไข, วันที่) ออกถาวร
+    ให้สำรองฐานข้อมูลก่อนรัน
+
+    (ไม่บังคับ) ถ้าต้องการเปลี่ยน master data เดิมเป็นค่า default ชุดใหม่ ให้ล้างเองหลัง migrate
+    แล้วรัน db:seed ต่อทันที นิสิตไม่ถูกลบ แต่ยังอ้างด้วย id เดิม จึงต้องเช็กก่อนว่า id เดิมกับ
+    ชุดใหม่ความหมายตรงกัน ไม่รวม high_schools เพราะ id มักไม่ตรง
+
+        $DC exec -u www-data backend php artisan tinker --execute="Schema::disableForeignKeyConstraints(); DB::table('titles')->truncate(); DB::table('admission_channels')->truncate(); DB::table('relationships')->truncate(); DB::table('student_sub_statuses')->truncate(); DB::table('student_statuses')->truncate(); DB::table('note_types')->truncate(); Schema::enableForeignKeyConstraints();"
+        $DC exec -u www-data backend php artisan db:seed --force
 
     ไฟล์และฐานข้อมูลอยู่ใน volume จึงไม่หายตอน build ใหม่
 
@@ -205,7 +217,8 @@
     provinces, districts, subdistricts         จังหวัด อำเภอ ตำบล
     sync_types, import_types                   ประเภท sync / import
     titles, admission_channels, note_types,
-    relationships, student_statuses            master data (admin อาจแก้ไว้)
+    relationships, student_statuses,
+    student_sub_statuses                       master data (admin อาจแก้ไว้)
     high_schools                               โรงเรียน (admin กรอกไว้)
     system_faculties, system_departments       คณะ ภาควิชา (sync มาจาก CMIS)
 

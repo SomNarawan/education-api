@@ -85,6 +85,7 @@ class StudentQueryService
         return Student::query()->with([
             'title',
             'studentStatus',
+            'studentSubStatus',
             'admissionChannel',
             'highSchool.subdistrict.district.province',
             'systemDepartment.systemFaculty',
