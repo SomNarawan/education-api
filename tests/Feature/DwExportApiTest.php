@@ -633,6 +633,44 @@ class DwExportApiTest extends TestCase
         $this->assertSame('7:item:103', $courses['09999111']['plan_slot_key']);
     }
 
+    public function test_students_and_term_snapshots_export_student_sub_status(): void
+    {
+        $resignedSubStatusId = (int) DB::table('student_sub_statuses')
+            ->where('student_status_id', 3)
+            ->where('sub_status_name', 'ลาออก')
+            ->value('id');
+
+        $studentId = $this->insertStudent([
+            'student_code' => '6520500401',
+            'entry_year' => 2022,
+            'study_year' => 2,
+            'study_semester' => 1,
+            'student_status_id' => 3,
+            'student_sub_status_id' => $resignedSubStatusId,
+        ]);
+
+        $studentRow = collect($this->withHeaders(['X-API-KEY' => self::API_KEY])
+            ->getJson(self::BASE.'/students')
+            ->assertOk()
+            ->json('data.items'))
+            ->firstWhere('id', $studentId);
+
+        $this->assertSame(3, $studentRow['student_status_id']);
+        $this->assertSame('พ้นสภาพนิสิต', $studentRow['student_status_name']);
+        $this->assertSame($resignedSubStatusId, $studentRow['student_sub_status_id']);
+        $this->assertSame('ลาออก', $studentRow['student_sub_status_name']);
+
+        $snapshotRow = collect($this->withHeaders(['X-API-KEY' => self::API_KEY])
+            ->getJson(self::BASE.'/student-term-snapshots')
+            ->assertOk()
+            ->json('data.items'))
+            ->firstWhere('student_id', $studentId);
+
+        $this->assertSame('พ้นสภาพนิสิต', $snapshotRow['student_status_name']);
+        $this->assertSame($resignedSubStatusId, $snapshotRow['student_sub_status_id']);
+        $this->assertSame('ลาออก', $snapshotRow['student_sub_status_name']);
+    }
+
     public function test_real_cmis_study_plan_fixture_exports_unique_slot_keys(): void
     {
         $store = app(LocalJsonFileStore::class);

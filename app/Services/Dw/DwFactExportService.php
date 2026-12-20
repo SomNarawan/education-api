@@ -43,6 +43,7 @@ class DwFactExportService
             [
                 'title',
                 'studentStatus',
+                'studentSubStatus',
                 'admissionChannel',
                 'highSchool.subdistrict.district.province',
                 'systemDepartment' => fn ($query) => $query->withInactive(),
@@ -72,6 +73,8 @@ class DwFactExportService
                 'study_semester' => $student->study_semester !== null ? (int) $student->study_semester : null,
                 'student_status_id' => $student->student_status_id !== null ? (int) $student->student_status_id : null,
                 'student_status_name' => $student->studentStatus?->status_name,
+                'student_sub_status_id' => $student->student_sub_status_id !== null ? (int) $student->student_sub_status_id : null,
+                'student_sub_status_name' => $student->studentSubStatus?->sub_status_name,
                 'system_department_id' => $student->system_department_id !== null ? (int) $student->system_department_id : null,
                 'curriculum_id' => $student->curriculum_id !== null ? (int) $student->curriculum_id : null,
                 'curriculum_code' => $student->curriculum_code,
@@ -198,7 +201,7 @@ class DwFactExportService
             $perPage,
             $updatedSince,
             $includeDeleted,
-            ['studentStatus'],
+            ['studentStatus', 'studentSubStatus'],
         );
         $items = [];
 
@@ -230,6 +233,8 @@ class DwFactExportService
                         'teacher_id' => $student->teacher_id,
                         'admission_channel_id' => $student->admission_channel_id !== null ? (int) $student->admission_channel_id : null,
                         'student_status_name' => $student->studentStatus?->status_name,
+                        'student_sub_status_id' => $student->student_sub_status_id !== null ? (int) $student->student_sub_status_id : null,
+                        'student_sub_status_name' => $student->studentSubStatus?->sub_status_name,
                         'academic_year' => $termYearCe,
                         'academic_year_be' => $termYearBe,
                         'semester' => $studySemester,
@@ -306,6 +311,8 @@ class DwFactExportService
                     'teacher_id' => $student->teacher_id,
                     'admission_channel_id' => $student->admission_channel_id !== null ? (int) $student->admission_channel_id : null,
                     'student_status_name' => $student->studentStatus?->status_name,
+                    'student_sub_status_id' => $student->student_sub_status_id !== null ? (int) $student->student_sub_status_id : null,
+                    'student_sub_status_name' => $student->studentSubStatus?->sub_status_name,
                     'academic_year' => $yearCe,
                     'academic_year_be' => $yearBe,
                     'semester' => $semester,
