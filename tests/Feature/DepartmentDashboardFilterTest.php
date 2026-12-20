@@ -96,6 +96,18 @@ class DepartmentDashboardFilterTest extends TestCase
         $this->assertSame(['2566 ภาคต้น'], array_column($history['academic_terms'], 'term_label'));
     }
 
+    public function test_current_term_uses_the_thai_calendar_date_without_changing_the_app_timezone(): void
+    {
+        config(['app.timezone' => 'UTC']);
+        $this->travelTo('2026-11-22 18:00:00 UTC');
+
+        $options = $this->getData(self::URL.'/options');
+
+        $this->assertSame('2026-11-23', $options['today']);
+        $this->assertSame(['academic_year' => 2026, 'semester_order' => 2], $options['calendars'][0]['current_term']);
+        $this->assertSame('UTC', config('app.timezone'));
+    }
+
     public function test_an_earlier_term_shows_the_students_with_results_then_as_they_were(): void
     {
         $data = $this->getData(self::URL.'?academic_year=2022&semester=1');

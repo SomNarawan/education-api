@@ -42,10 +42,10 @@ class DepartmentCurriculumService
         }, self::CALENDARS);
     }
 
-    /** The date the calendars are read at, in the time zone of the app. */
+    /** The Thai calendar date, represented in the app's time zone for the resolver. */
     public function today(): CarbonImmutable
     {
-        return CarbonImmutable::today(config('app.timezone'));
+        return CarbonImmutable::parse(CarbonImmutable::today('Asia/Bangkok')->toDateString(), config('app.timezone'));
     }
 
     /**
