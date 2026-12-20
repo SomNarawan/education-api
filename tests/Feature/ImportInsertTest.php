@@ -550,6 +550,51 @@ class ImportInsertTest extends TestCase
         $this->assertSame(now()->format('Y-m-d H:i'), $import->started_at->format('Y-m-d H:i'));
     }
 
+    /**
+     * @return array<string, array{0: string|null, 1: string}>
+     */
+    public static function unreadableGradeFiles(): array
+    {
+        return [
+            'missing on the server' => [null, 'ไม่พบไฟล์ที่อัปโหลดบนเซิร์ฟเวอร์'],
+            'empty' => ['', 'ไฟล์ที่ได้รับว่างเปล่า (0 ไบต์)'],
+            'not an xlsx' => ['not a spreadsheet', 'ไฟล์ที่ได้รับมีขนาด 17 ไบต์ ตัวอ่านไฟล์แจ้งว่า Unknown archive format'],
+        ];
+    }
+
+    #[DataProvider('unreadableGradeFiles')]
+    public function test_a_grade_file_that_cannot_be_read_records_why(?string $storedContent, string $reason): void
+    {
+        Queue::fake();
+        $this->importGrades([
+            ['6520500001', '01417167', 'C', '1', 'A', '2565', 'ภาคต้น'],
+        ])->assertStatus(202);
+
+        $job = null;
+        Queue::assertPushed(ProcessGradeImport::class, function (ProcessGradeImport $pushed) use (&$job): bool {
+            $job = $pushed;
+
+            return true;
+        });
+
+        // What the worker finds in place of the upload.
+        if ($storedContent === null) {
+            Storage::disk('local')->delete($job->sourcePath);
+        } else {
+            Storage::disk('local')->put($job->sourcePath, $storedContent);
+        }
+
+        app()->call([$job, 'handle']);
+
+        $import = DataImport::query()->latest('id')->firstOrFail();
+        $this->assertSame(Status::FAILED, $import->status);
+        $this->assertSame(
+            'ไม่สามารถอ่านไฟล์ได้ กรุณาใช้ไฟล์ .xlsx ที่บันทึกจาก Excel เช่นไฟล์ Template (สาเหตุ: '.$reason.')',
+            $import->error_message,
+        );
+        $this->assertStringNotContainsString(Storage::disk('local')->path(''), $import->error_message);
+    }
+
     public function test_grade_rows_that_cannot_be_imported_fail_and_the_rest_are_saved(): void
     {
         $id = $this->insertStudent(['student_code' => '6520500001', 'curriculum_id' => 4, 'study_plan_id' => 3, 'study_year' => 2, 'study_semester' => 1, 'system_department_id' => 10]);
@@ -723,7 +768,8 @@ class ImportInsertTest extends TestCase
         ], ['Accept' => 'application/json']);
 
         $this->assertSame(
-            'ไม่สามารถอ่านไฟล์ได้ กรุณาใช้ไฟล์ .xlsx ที่บันทึกจาก Excel เช่นไฟล์ Template',
+            'ไม่สามารถอ่านไฟล์ได้ กรุณาใช้ไฟล์ .xlsx ที่บันทึกจาก Excel เช่นไฟล์ Template'
+                .' (สาเหตุ: ไฟล์ที่ได้รับมีขนาด 73 ไบต์ ตัวอ่านไฟล์แจ้งว่า Unknown archive format)',
             DataImport::query()->latest('id')->firstOrFail()->error_message,
         );
     }

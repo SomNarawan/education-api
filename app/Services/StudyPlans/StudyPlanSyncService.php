@@ -9,6 +9,7 @@ use App\Models\Student;
 use App\Models\Sync;
 use App\Services\External\CmisNotFoundException;
 use App\Services\External\CmisRequestException;
+use App\Services\Syncs\SyncResultDetails;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
@@ -58,12 +59,17 @@ class StudyPlanSyncService
             throw $exception;
         }
 
+        // SyncResultDetails reads every line below back for the sync history.
+        $target = [
+            SyncResultDetails::CURRICULUM_PREFIX.$this->curriculumCode($curriculumId),
+            SyncResultDetails::STUDY_PLAN_PREFIX.$planName,
+        ];
         $sync = Sync::start(Sync::TYPE_STUDY_PLAN, $actor);
 
         try {
             $result = $this->store->syncFromCmis($studyPlanId);
             $lines = [
-                "แผนการเรียน: {$planName}",
+                ...$target,
                 'รายวิชาในแผน: '.($result['courses_changed'] ? 'มีการเปลี่ยนแปลง' : 'เป็นปัจจุบันแล้ว'),
                 'โครงสร้างหลักสูตร: '.($result['categories_changed'] ? 'มีการเปลี่ยนแปลง' : 'เป็นปัจจุบันแล้ว'),
             ];
@@ -99,7 +105,7 @@ class StudyPlanSyncService
                 ->setAttribute('plan_changed', true);
         } catch (Throwable $exception) {
             try {
-                $sync->markAsFailed($exception->getMessage(), $actor);
+                $sync->markAsFailed(implode("\n", [...$target, $exception->getMessage()]), $actor);
             } catch (Throwable) {
                 // Keep the CMIS or storage error for the API response.
             }
@@ -122,6 +128,27 @@ class StudyPlanSyncService
         }
 
         throw new StudyPlanSyncException(__('errors.sync.study_plan_not_in_curriculum'));
+    }
+
+    /**
+     * The code the curriculum is picked by. It only labels the history, so a
+     * CMIS failure here falls back to the id instead of stopping the sync.
+     */
+    private function curriculumCode(int $curriculumId): string
+    {
+        try {
+            foreach ($this->cmisApi->getCurriculums() as $curriculum) {
+                if (is_array($curriculum) && (int) ($curriculum['id'] ?? 0) === $curriculumId) {
+                    $code = is_string($curriculum['code'] ?? null) ? trim($curriculum['code']) : '';
+
+                    return $code !== '' ? $code : "ID {$curriculumId}";
+                }
+            }
+        } catch (CmisRequestException $exception) {
+            report($exception);
+        }
+
+        return "ID {$curriculumId}";
     }
 
     /**

@@ -88,12 +88,42 @@ class GradeImportFileReader
         $xlsx = SimpleXLSX::parse($path);
 
         if ($xlsx === false) {
-            Log::warning('Grade import file could not be read as xlsx', ['error' => SimpleXLSX::parseError()]);
+            $reason = $this->unreadableReason($path);
+            Log::warning('Grade import file could not be read as xlsx', [
+                'error' => SimpleXLSX::parseError(),
+                'reason' => $reason,
+            ]);
 
-            throw new RuntimeException(__('errors.import.file_unreadable'));
+            throw new RuntimeException(__('errors.import.file_unreadable_with_reason', ['reason' => $reason]));
         }
 
         return $xlsx->rows(0);
+    }
+
+    /**
+     * Why the stored upload could not be read, kept on the import so a failed
+     * import can be told apart later: a file the worker cannot see, a file
+     * that arrived empty or cut short, or one that is not an xlsx at all.
+     * The server path is left out: the import's owner sees this text.
+     */
+    private function unreadableReason(string $path): string
+    {
+        if (! is_file($path)) {
+            return __('errors.import.file_reason_missing');
+        }
+
+        $size = (int) filesize($path);
+
+        if ($size === 0) {
+            return __('errors.import.file_reason_empty');
+        }
+
+        $parserError = trim(str_replace($path, basename($path), (string) SimpleXLSX::parseError()));
+
+        return __('errors.import.file_reason_parser', [
+            'size' => number_format($size),
+            'error' => $parserError !== '' ? $parserError : '-',
+        ]);
     }
 
     private function normalizeRows(array $rows): array

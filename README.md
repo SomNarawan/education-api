@@ -348,7 +348,7 @@ php artisan route:list --path=api --except-vendor
 | Auth | `POST /api/auth/portal-login`, `POST /api/auth/logout` | เข้าสู่ระบบผ่าน ENG Main และออกจากระบบ (เฉพาะระบบนี้) |
 | Current user | `GET /api/me` | อ่านข้อมูลผู้ใช้จาก JWT claims (role จาก session ที่ตรวจซ้ำล่าสุด) |
 | Students | `/api/students` | ค้นหา ดู เพิ่ม แก้ไข และ soft delete นิสิต |
-| Student advisor | `GET /api/students/studying`, `GET /api/students/studying/without-advisor`, `PATCH /api/students/advisor` | รายชื่อนิสิตและการมอบหมายอาจารย์ |
+| Student advisor | `GET /api/students/by-advisor`, `GET /api/students/without-advisor`, `PATCH /api/students/advisor` | รายชื่อนิสิตและการมอบหมายอาจารย์ |
 | Academic data | `GET /api/students/{id}/academic-overview`, `GET /api/students/{id}/unattempted-courses` | รวมข้อมูลเกรด แผน และรายวิชาที่ยังไม่เคยลง |
 | JSON data | `GET /api/students/{id}/enrollments`, `/enrollment-statuses`, `/performance-summary` | อ่านผลลัพธ์ JSON รายคน |
 | Grade reset | `DELETE /api/students/{id}/grades` | ล้างเกรดทั้งหมดหรือภาคก่อนหน้า |
@@ -360,7 +360,7 @@ php artisan route:list --path=api --except-vendor
 | List of values | `GET /api/list-of-values/{type}` | ตัวเลือกสำหรับฟอร์มจาก DB หรือ CMIS |
 | Curriculum | `GET /api/curriculum-categories`, `POST /api/study-plans/sync` | ส่งต่อข้อมูลแผนการเรียนจาก CMIS และ sync รายวิชา/โครงสร้างของแผนหนึ่งแผน (สร้าง JSON ของนิสิตในแผนใหม่เมื่อรายวิชาเปลี่ยน) |
 | Master data | `/api/titles`, `/api/admission-channels`, `/api/high-schools`, `/api/relationships`, `/api/student-statuses`, `/api/note-types` | CRUD และเปลี่ยนสถานะข้อมูลอ้างอิง |
-| Organization | `GET /api/system-faculties/all`, `GET /api/system-departments/all`, `POST .../sync`, `GET /api/syncs` | ข้อมูลคณะ/ภาควิชาและประวัติ sync |
+| Organization | `GET /api/system-faculties/all`, `GET /api/system-departments/all`, `POST .../sync`, `GET /api/syncs`, `GET /api/syncs/history` | ข้อมูลคณะ/ภาควิชา ผล sync ล่าสุดของแต่ละประเภท และประวัติ sync ทุกครั้ง |
 | Portal Main | `/api/portal-main-student/*` | ตรวจสอบ ดึง และค้นหาผู้ใช้สำหรับระบบอื่น |
 | Health | `GET /api/health` | ตรวจ DB, migration, queue, storage, frontend และ external APIs |
 

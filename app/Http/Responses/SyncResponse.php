@@ -2,6 +2,7 @@
 
 namespace App\Http\Responses;
 
+use App\Services\Syncs\SyncResultDetails;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class SyncResponse extends JsonResource
@@ -18,6 +19,17 @@ class SyncResponse extends JsonResource
             'skipped_count' => $this->skipped_count,
             'status' => $this->status,
             'error_message' => $this->error_message,
+            // What was updated, what was not and why; null when the type was
+            // never synced.
+            'result' => $this->status === null ? null : SyncResultDetails::describe(
+                (int) $this->sync_type,
+                $this->status,
+                (int) $this->inserted_count,
+                (int) $this->updated_count,
+                (int) $this->inactivated_count,
+                (int) $this->skipped_count,
+                $this->error_message,
+            ),
             'created_at' => $this->created_at,
             'created_by' => $this->created_by,
             'updated_at' => $this->updated_at,

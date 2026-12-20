@@ -148,8 +148,8 @@ Route::prefix('students')->group(function (): void {
 
     Route::middleware('role:admin')->group(function (): void {
         Route::get('/create-form-options', [ListOfValueController::class, 'studentCreateForm']);
-        Route::get('/studying', [StudentController::class, 'studying']);
-        Route::get('/studying/without-advisor', [StudentController::class, 'studyingWithoutAdvisor']);
+        Route::get('/by-advisor', [StudentController::class, 'byAdvisor']);
+        Route::get('/without-advisor', [StudentController::class, 'withoutAdvisor']);
         Route::patch('/advisor', [StudentController::class, 'updateAdvisor']);
         Route::get('/import/template', [StudentImportController::class, 'downloadTemplate']);
         Route::post('/import', StudentImportController::class);
@@ -170,6 +170,7 @@ Route::middleware('role:admin,teacher')->group(function (): void {
 
 Route::middleware('role:admin')->group(function (): void {
     Route::get('/syncs', [SyncController::class, 'index']);
+    Route::get('/syncs/history', [SyncController::class, 'history']);
 
     Route::prefix('student-academic-period-sync')->group(function (): void {
         Route::get('/preview', [StudentAcademicPeriodSyncController::class, 'preview']);
