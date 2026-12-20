@@ -5,7 +5,7 @@ namespace App\Http\Requests\Student;
 use App\Rules\ValidStudyPlan;
 use Illuminate\Foundation\Http\FormRequest;
 
-class ListStudyingStudentsRequest extends FormRequest
+class ListStudentsByAdvisorRequest extends FormRequest
 {
     public function rules(): array
     {

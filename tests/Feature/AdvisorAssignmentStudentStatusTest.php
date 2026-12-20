@@ -9,8 +9,8 @@ use Tests\Concerns\BuildsSchoolRecords;
 use Tests\TestCase;
 
 /**
- * The advisor assignment lists show the students of the chosen status, not
- * only studying ones.
+ * The advisor assignment lists and the advisor's own student list show the
+ * students of the chosen status, not only studying ones.
  */
 class AdvisorAssignmentStudentStatusTest extends TestCase
 {
@@ -47,25 +47,36 @@ class AdvisorAssignmentStudentStatusTest extends TestCase
 
     public function test_students_without_advisor_are_filtered_by_the_chosen_status(): void
     {
-        $this->assertSame([1], $this->ids('/api/students/studying/without-advisor', self::STUDYING));
-        $this->assertSame([2], $this->ids('/api/students/studying/without-advisor', self::GRADUATED));
+        $this->assertSame([1], $this->ids('/api/students/without-advisor', self::STUDYING));
+        $this->assertSame([2], $this->ids('/api/students/without-advisor', self::GRADUATED));
     }
 
     public function test_advisor_students_are_filtered_by_the_chosen_status(): void
     {
-        $this->assertSame([3], $this->ids('/api/students/studying', self::STUDYING, ['teacher_id' => 'advisor']));
-        $this->assertSame([4], $this->ids('/api/students/studying', self::GRADUATED, ['teacher_id' => 'advisor']));
+        $this->assertSame([3], $this->ids('/api/students/by-advisor', self::STUDYING, ['teacher_id' => 'advisor']));
+        $this->assertSame([4], $this->ids('/api/students/by-advisor', self::GRADUATED, ['teacher_id' => 'advisor']));
+    }
+
+    public function test_the_student_list_of_an_advisor_follows_the_chosen_status(): void
+    {
+        $this->assertSame([3], $this->ids('/api/students', self::STUDYING, ['teacher_id' => 'advisor']));
+        $this->assertSame([4], $this->ids('/api/students', self::GRADUATED, ['teacher_id' => 'advisor']));
+    }
+
+    public function test_the_student_list_of_an_advisor_has_every_status_when_none_is_chosen(): void
+    {
+        $this->assertSame([3, 4], $this->ids('/api/students', null, ['teacher_id' => 'advisor']));
     }
 
     public function test_the_status_is_required(): void
     {
         $this->withToken($this->adminToken())
-            ->getJson('/api/students/studying/without-advisor?study_plan_id=3')
+            ->getJson('/api/students/without-advisor?study_plan_id=3')
             ->assertUnprocessable()
             ->assertJsonValidationErrors('student_status_id');
 
         $this->withToken($this->adminToken())
-            ->getJson('/api/students/studying?study_plan_id=3&teacher_id=advisor')
+            ->getJson('/api/students/by-advisor?study_plan_id=3&teacher_id=advisor')
             ->assertUnprocessable()
             ->assertJsonValidationErrors('student_status_id');
     }
@@ -73,7 +84,7 @@ class AdvisorAssignmentStudentStatusTest extends TestCase
     public function test_an_unknown_status_is_refused(): void
     {
         $this->withToken($this->adminToken())
-            ->getJson('/api/students/studying/without-advisor?study_plan_id=3&student_status_id=999')
+            ->getJson('/api/students/without-advisor?study_plan_id=3&student_status_id=999')
             ->assertUnprocessable()
             ->assertJsonValidationErrors('student_status_id');
     }
@@ -81,7 +92,7 @@ class AdvisorAssignmentStudentStatusTest extends TestCase
     /**
      * @return list<int>
      */
-    private function ids(string $uri, int $statusId, array $query = []): array
+    private function ids(string $uri, ?int $statusId, array $query = []): array
     {
         $query = http_build_query(['study_plan_id' => 3, 'student_status_id' => $statusId, ...$query]);
 

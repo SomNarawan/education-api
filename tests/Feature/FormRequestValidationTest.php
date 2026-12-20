@@ -35,7 +35,7 @@ class FormRequestValidationTest extends TestCase
             'sync status' => ['GET', '/api/syncs?status=unknown', [], 'status'],
             'curriculum categories plan' => ['GET', '/api/curriculum-categories', [], 'study_plan_id'],
             'advisor summary teacher' => ['GET', '/api/students/advisor-summary?teacher_id='.str_repeat('x', 51), [], 'teacher_id'],
-            'students without advisor plan' => ['GET', '/api/students/studying/without-advisor', [], 'study_plan_id'],
+            'students without advisor plan' => ['GET', '/api/students/without-advisor', [], 'study_plan_id'],
         ];
     }
 

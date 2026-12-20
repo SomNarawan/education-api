@@ -7,9 +7,9 @@ use App\Actions\Students\UpdateStudentAdvisor;
 use App\Auth\StudentAccess;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Student\ListStudentsByAdvisorRequest;
 use App\Http\Requests\Student\ListStudentsRequest;
 use App\Http\Requests\Student\ListStudentsWithoutAdvisorRequest;
-use App\Http\Requests\Student\ListStudyingStudentsRequest;
 use App\Http\Requests\Student\RestoreStudentRequest;
 use App\Http\Requests\Student\StudentWriteRequest;
 use App\Http\Requests\Student\UpdateStudentAdvisorRequest;
@@ -20,7 +20,6 @@ use App\Models\Student;
 use App\Services\Students\StudentQueryService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Arr;
 use Symfony\Component\HttpFoundation\Response;
 
 class StudentController extends Controller
@@ -52,29 +51,22 @@ class StudentController extends Controller
     }
 
     /**
-     * API: GET /api/students/studying?teacher_id={id}&study_plan_id={id}&student_status_id={id}
-     *
-     * The teacher is applied as a scope, not as the teacher_id filter: that filter
-     * also keeps only studying students, and here the status is chosen.
+     * API: GET /api/students/by-advisor?teacher_id={id}&study_plan_id={id}&student_status_id={id}
      */
-    public function studying(ListStudyingStudentsRequest $request): JsonResponse
+    public function byAdvisor(ListStudentsByAdvisorRequest $request): JsonResponse
     {
-        $validated = $request->validated();
-        $students = $this->studentQuery->list(
-            Arr::except($validated, 'teacher_id'),
-            fn (Builder $query) => $query->where('teacher_id', $validated['teacher_id']),
-        );
+        $students = $this->studentQuery->list($request->validated());
 
         return ApiResponse::success(
             StudentListResponse::collection($students)->resolve(),
-            __('success.student.studying_list_loaded')
+            __('success.student.by_advisor_loaded')
         );
     }
 
     /**
-     * API: GET /api/students/studying/without-advisor?study_plan_id={id}&student_status_id={id}
+     * API: GET /api/students/without-advisor?study_plan_id={id}&student_status_id={id}
      */
-    public function studyingWithoutAdvisor(ListStudentsWithoutAdvisorRequest $request): JsonResponse
+    public function withoutAdvisor(ListStudentsWithoutAdvisorRequest $request): JsonResponse
     {
         $validated = $request->validated();
 

@@ -348,7 +348,7 @@ php artisan route:list --path=api --except-vendor
 | Auth | `POST /api/auth/portal-login`, `POST /api/auth/logout` | เข้าสู่ระบบผ่าน ENG Main และออกจากระบบ (เฉพาะระบบนี้) |
 | Current user | `GET /api/me` | อ่านข้อมูลผู้ใช้จาก JWT claims (role จาก session ที่ตรวจซ้ำล่าสุด) |
 | Students | `/api/students` | ค้นหา ดู เพิ่ม แก้ไข และ soft delete นิสิต |
-| Student advisor | `GET /api/students/studying`, `GET /api/students/studying/without-advisor`, `PATCH /api/students/advisor` | รายชื่อนิสิตและการมอบหมายอาจารย์ |
+| Student advisor | `GET /api/students/by-advisor`, `GET /api/students/without-advisor`, `PATCH /api/students/advisor` | รายชื่อนิสิตและการมอบหมายอาจารย์ |
 | Academic data | `GET /api/students/{id}/academic-overview`, `GET /api/students/{id}/unattempted-courses` | รวมข้อมูลเกรด แผน และรายวิชาที่ยังไม่เคยลง |
 | JSON data | `GET /api/students/{id}/enrollments`, `/enrollment-statuses`, `/performance-summary` | อ่านผลลัพธ์ JSON รายคน |
 | Grade reset | `DELETE /api/students/{id}/grades` | ล้างเกรดทั้งหมดหรือภาคก่อนหน้า |
