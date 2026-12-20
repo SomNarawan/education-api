@@ -7,6 +7,7 @@ use App\Services\Grades\Generation\CourseAllocator;
 use App\Services\Grades\Generation\EnrollmentRecordBuilder;
 use App\Services\Grades\Generation\GradeAttemptStore;
 use App\Services\Grades\Generation\GradeGraphBuilder;
+use App\Services\Grades\Generation\GradeValues;
 use App\Services\Grades\Generation\PlanSlots;
 use App\Services\Grades\Generation\StudyYearResolver;
 use App\Services\Storage\LocalJsonFileStore;
@@ -133,6 +134,32 @@ class StudentGradeJsonGenerator
         return $this->removeAttempts(
             $studentId,
             fn (array $attempt): bool => (int) $attempt['study_year'] === $studyYear
+                && (int) ($attempt['semester_order'] ?? 0) === $semester,
+            $planResponse,
+            $studyPlanId,
+        );
+    }
+
+    /**
+     * Removes one course's attempt in one term and regenerates, e.g. a grade
+     * imported for a course the student never took. Attempts of the same
+     * course in other terms stay. Returns the number removed, or null when
+     * there were none stored.
+     */
+    public function resetCourse(
+        int $studentId,
+        string $courseCode,
+        int $academicYear,
+        int $semester,
+        array $planResponse,
+        int $studyPlanId,
+    ): ?int {
+        $courseCode = GradeValues::normalizeCode($courseCode);
+
+        return $this->removeAttempts(
+            $studentId,
+            fn (array $attempt): bool => GradeValues::normalizeCode($attempt['course_code'] ?? '') === $courseCode
+                && (int) ($attempt['academic_year'] ?? 0) === $academicYear
                 && (int) ($attempt['semester_order'] ?? 0) === $semester,
             $planResponse,
             $studyPlanId,

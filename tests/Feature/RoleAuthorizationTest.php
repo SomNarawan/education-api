@@ -36,6 +36,7 @@ class RoleAuthorizationTest extends TestCase
             ['POST', '/api/students'],
             ['POST', '/api/students/restore'],
             ['DELETE', '/api/students/1'],
+            ['GET', '/api/students/1/grades'],
             ['DELETE', '/api/students/1/grades'],
             ['GET', '/api/students/create-form-options'],
             ['GET', '/api/students/by-advisor'],

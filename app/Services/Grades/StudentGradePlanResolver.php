@@ -2,6 +2,7 @@
 
 namespace App\Services\Grades;
 
+use App\Exceptions\StudyPlanUnavailableException;
 use App\Models\Student;
 use App\Services\StudyPlans\StudentStudyPlanStore;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -27,14 +28,14 @@ class StudentGradePlanResolver
         $studyPlanId = (int) $student->study_plan_id;
 
         if ($studyPlanId < 1) {
-            throw new RuntimeException('นิสิตยังไม่มีข้อมูลแผนการเรียน');
+            throw new StudyPlanUnavailableException(__('errors.student.study_plan_missing'));
         }
 
         return [
             'study_plan_id' => $studyPlanId,
             'courses' => $forGradeImport
                 ? $this->importCourses($studyPlanId)
-                : $this->studyPlans->courses($studyPlanId, refresh: true),
+                : $this->studyPlans->latestCourses($studyPlanId),
         ];
     }
 

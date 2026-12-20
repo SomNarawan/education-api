@@ -34,7 +34,7 @@ flowchart LR
 
 - โครงสร้างทุกตารางอยู่ใน `database/migrations` และข้อมูลตั้งต้น (จังหวัด/อำเภอ/ตำบล, master data) อยู่ใน `database/seeders`
 - Staff เข้าสู่ระบบด้วย KU All Login ผ่าน ENG Main แล้ว API นี้ออก JWT ของตัวเอง (HMAC) และตรวจสอบด้วย middleware ที่เขียนเอง token ของ portal เก็บเข้ารหัสไว้ฝั่ง server เท่านั้น
-- ข้อมูลเกรดและแผนการเรียนถูกสร้างเป็น JSON แยกรายรหัสนิสิต ไม่ได้เก็บรายละเอียดรายวิชาทั้งหมดในฐานข้อมูล
+- ข้อมูลเกรดและแผนการเรียนถูกสร้างเป็น JSON แยกรายนิสิต ไม่ได้เก็บรายละเอียดรายวิชาทั้งหมดในฐานข้อมูล
 - การสร้างหรือเปลี่ยนแผนการเรียนของนิสิตจะดึงข้อมูลจาก CMIS บันทึก snapshot และคำนวณไฟล์ผลการเรียนใหม่
 
 ## ความสามารถหลัก
@@ -57,7 +57,11 @@ flowchart LR
 - เก็บ `source_import_id` ระดับไฟล์ใน `data/grade_attempts/{studentId}.json` เพื่ออ้างถึงงานนำเข้าล่าสุด
 - ไฟล์ JSON รายนิสิตทุกไฟล์ใน `data/` ตั้งชื่อตาม `students.id` ไม่ใช่รหัสนิสิต จึงแก้รหัสนิสิตได้โดยข้อมูลเกรดไม่หลุด ไฟล์นำเข้าเกรดยังใช้รหัสนิสิตเพื่อหานิสิตเหมือนเดิม
 - server ที่ยังมีไฟล์ชื่อตามรหัสนิสิตแบบเดิม ให้ backup โฟลเดอร์ `data/` ก่อน แล้วรัน `php artisan students:migrate-json-files --dry-run` เพื่อดูรายการ จากนั้นรันโดยไม่ใส่ `--dry-run` ไฟล์ที่ไม่ตรงกับนิสิตคนใด (orphan) จะถูกแสดงไว้เฉยๆ ถ้าต้องการลบให้เพิ่ม `--prune-orphans`
-- รองรับการล้างผลการเรียนทั้งหมดหรือเฉพาะภาคการศึกษาก่อนหน้าผ่าน `DELETE /api/students/{id}/grades`
+- ล้างผลการเรียนผ่าน `DELETE /api/students/{id}/grades` ได้ 3 แบบตาม `scope`:
+  - `all`: ทั้งหมด ลบไฟล์ผลการเรียนของนิสิตและตั้ง GPA/หน่วยกิตเป็น 0
+  - `semester` (`study_year`, `semester`): หนึ่งภาคการศึกษา เฉพาะภาคก่อนหน้าภาคปัจจุบัน
+  - `course` (`course_code`, `academic_year` เป็น ค.ศ., `semester`): วิชาเดียวในภาคเดียว รวมภาคปัจจุบัน ใช้เมื่อนำเข้าเกรดของวิชาที่นิสิตไม่ได้เรียน เพราะการนำเข้าซ้ำเพิ่มหรือเขียนทับเท่านั้น ไม่ลบวิชาที่หายไปจากไฟล์
+- การล้างแบบ `semester` และ `course` ดึงแผนการเรียนล่าสุดจาก CMIS ก่อน ถ้าดึงไม่ได้จะใช้แผนที่เก็บไว้ใน `data/study_plans` (ไม่มีทั้งสองอย่าง หรือนิสิตยังไม่มีแผน ตอบ `409` พร้อมสาเหตุและไม่ลบอะไร) แล้วสร้างไฟล์ JSON และคำนวณ GPA/หน่วยกิตใหม่จากเกรดที่เหลือ
 
 ### Master data และระบบภายนอก
 
@@ -351,7 +355,7 @@ php artisan route:list --path=api --except-vendor
 | Student advisor | `GET /api/students/by-advisor`, `GET /api/students/without-advisor`, `PATCH /api/students/advisor` | รายชื่อนิสิตและการมอบหมายอาจารย์ |
 | Academic data | `GET /api/students/{id}/academic-overview`, `GET /api/students/{id}/unattempted-courses` | รวมข้อมูลเกรด แผน และรายวิชาที่ยังไม่เคยลง |
 | JSON data | `GET /api/students/{id}/enrollments`, `/enrollment-statuses`, `/performance-summary` | อ่านผลลัพธ์ JSON รายคน |
-| Grade reset | `DELETE /api/students/{id}/grades` | ล้างเกรดทั้งหมดหรือภาคก่อนหน้า |
+| Student grades | `GET /api/students/{id}/grades`, `DELETE /api/students/{id}/grades` | ดูรายการเกรดที่เก็บไว้ (หนึ่งรายการต่อวิชาต่อภาค) และล้างเกรดทั้งหมด รายภาค หรือรายวิชา เฉพาะ admin |
 | Grade calculation history | `GET /api/grade-calculations`, `POST /api/grade-calculations` | ดูประวัติทุก role และบันทึกผลจาก role student |
 | Student import | `GET /api/students/import/template?curriculum_id={id}`, `POST /api/students/import` | ดาวน์โหลด template ตามหลักสูตรและ import นิสิตแบบ synchronous |
 | Grade import | `GET /api/grades/import/template`, `POST /api/grades/import` | ดาวน์โหลด template และส่งงาน import เกรดเข้า queue |
@@ -464,6 +468,8 @@ storage/app/private/         # JSON และไฟล์ import ที่สร
 ```
 
 ## Testing และ code style
+
+ขั้นตอนตรวจงานก่อนส่งอยู่ใน [`AGENTS.md`](AGENTS.md)
 
 ```bash
 composer test

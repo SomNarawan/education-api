@@ -135,6 +135,8 @@ Route::prefix('students')->group(function (): void {
         Route::patch('/advisor', [StudentController::class, 'updateAdvisor']);
         Route::get('/import/template', [StudentImportController::class, 'downloadTemplate']);
         Route::post('/import', StudentImportController::class);
+        Route::get('/{id}/grades', [StudentGradeController::class, 'index'])
+            ->whereNumber('id');
         Route::delete('/{id}/grades', [StudentGradeController::class, 'reset'])
             ->whereNumber('id');
         Route::post('/', [StudentController::class, 'store']);
