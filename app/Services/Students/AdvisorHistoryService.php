@@ -45,15 +45,23 @@ class AdvisorHistoryService
      * GPA by study year and the plan status counts per term. The students of a
      * term are not part of it: they are loaded when a term is opened.
      */
-    public function summarize(Collection $students, bool $includeAdvisorTrends = false): array
+    public function summarize(Collection $students, bool $includeAdvisorTrends = false, ?array $asOf = null): array
     {
+        if ($asOf !== null) {
+            $students = $students->filter(fn (object $student): bool => (int) $student->entry_year <= $asOf[0])->values();
+        }
+
         if (app()->environment('testing')) {
-            return $this->split($this->calculate($students), $includeAdvisorTrends ? $students : null)[0];
+            return $this->split($this->calculate($students, $asOf), $includeAdvisorTrends ? $students : null)[0];
         }
 
         $key = $this->cacheKey($students, $includeAdvisorTrends);
 
-        return Cache::get($key.':summary') ?? $this->store($students, $key, $includeAdvisorTrends);
+        if ($asOf !== null) {
+            $key .= ':as-of:'.implode('-', $asOf);
+        }
+
+        return Cache::get($key.':summary') ?? $this->store($students, $key, $includeAdvisorTrends, $asOf);
     }
 
     /** The students of one term, with their plan status and the courses still missing at that term. */
@@ -72,12 +80,15 @@ class AdvisorHistoryService
     }
 
     /** The latest term with grades of a student, or null when there are none. */
-    public function latestTermOf(int $studentId): ?array
+    public function latestTermOf(int $studentId, ?array $asOf = null): ?array
     {
         $latest = null;
         foreach ($this->attemptsOf($studentId) as $attempt) {
+            if (! $this->hasPublishedResult($attempt)) {
+                continue;
+            }
             $period = $this->periodOf($attempt);
-            if ($period !== null && ($latest === null || $period > $latest['period'])) {
+            if ($period !== null && ($asOf === null || $period <= $asOf) && ($latest === null || $period > $latest['period'])) {
                 $latest = ['period' => $period, 'attempt' => $attempt];
             }
         }
@@ -115,7 +126,7 @@ class AdvisorHistoryService
     public function hasResultIn(int $studentId, int $academicYear, int $semester): bool
     {
         foreach ($this->attemptsOf($studentId) as $attempt) {
-            if ($this->periodOf($attempt) === [$academicYear, $semester]) {
+            if ($this->hasPublishedResult($attempt) && $this->periodOf($attempt) === [$academicYear, $semester]) {
                 return true;
             }
         }
@@ -124,9 +135,9 @@ class AdvisorHistoryService
     }
 
     /** Whether any attempt carries a grade point for credit, so that a GPAX of the student means something. */
-    public function hasGradedCredit(int $studentId): bool
+    public function hasGradedCredit(int $studentId, ?array $asOf = null): bool
     {
-        return $this->gpaxUpTo($this->attemptsOf($studentId), PHP_INT_MAX, PHP_INT_MAX) !== null;
+        return $this->gpaxUpTo($this->attemptsOf($studentId), $asOf[0] ?? PHP_INT_MAX, $asOf[1] ?? PHP_INT_MAX) !== null;
     }
 
     /** The grade attempts of one student, as stored. */
@@ -138,14 +149,25 @@ class AdvisorHistoryService
         return is_array($attempts) ? array_values(array_filter($attempts, 'is_array')) : [];
     }
 
-    protected function cacheKey(Collection $students, bool $includeAdvisorTrends): string
+    protected function hasPublishedResult(array $attempt): bool
     {
-        return 'advisor-history:v8:'.hash('sha256', $students->toJson()).($includeAdvisorTrends ? ':department-trends' : '');
+        return true;
     }
 
-    private function store(Collection $students, string $key, bool $includeAdvisorTrends): array
+    /** Null identifies a source without historical registry snapshots. */
+    protected function termSnapshots(int $studentId): ?array
     {
-        [$summary, $termStudents] = $this->split($this->calculate($students), $includeAdvisorTrends ? $students : null);
+        return null;
+    }
+
+    protected function cacheKey(Collection $students, bool $includeAdvisorTrends): string
+    {
+        return 'advisor-history:v9:'.hash('sha256', $students->toJson()).($includeAdvisorTrends ? ':department-trends:v2' : '');
+    }
+
+    private function store(Collection $students, string $key, bool $includeAdvisorTrends, ?array $asOf = null): array
+    {
+        [$summary, $termStudents] = $this->split($this->calculate($students, $asOf), $includeAdvisorTrends ? $students : null);
         $ttl = now()->addSeconds($this->units->lookupFailed ? 15 : 300);
         foreach ($termStudents as $termKey => $list) {
             Cache::put("{$key}:term:{$termKey}", $list, $ttl);
@@ -178,26 +200,19 @@ class AdvisorHistoryService
 
     private function advisorTrends(array $terms, array $termStudents, Collection $students): array
     {
-        $regularTerms = array_values(array_filter($terms, fn (array $term) => in_array(
-            $term['semester_order'], [StudySemester::FIRST, StudySemester::SECOND], true,
-        )));
-        if ($regularTerms === []) {
-            return [];
-        }
-
         $advisorIds = $students->pluck('teacher_id', 'id');
         $counts = ['on_plan' => 0, 'off_plan' => 0, 'unknown' => 0, 'curriculum_unavailable' => 0];
         $trends = [];
 
-        foreach ($regularTerms as $term) {
+        foreach ($terms as $term) {
             $year = $term['academic_year'];
 
             $semester = $term['semester_order'];
             $byAdvisor = [];
             foreach ($termStudents["{$year}-{$semester}"] as $student) {
-                $teacherId = (string) ($advisorIds[$student['id']] ?? '');
-                $status = $student['plan_status'];
-                if ($teacherId === '' || ! array_key_exists($status, $counts)) {
+                $teacherId = (string) (array_key_exists('teacher_id', $student) ? $student['teacher_id'] : ($advisorIds[$student['id']] ?? ''));
+                $status = $student['plan_status'] ?? null;
+                if ($teacherId === '' || $status === null || ! array_key_exists($status, $counts)) {
                     continue;
                 }
                 $byAdvisor[$teacherId] ??= ['teacher_id' => $teacherId, ...$counts];
@@ -207,7 +222,7 @@ class AdvisorHistoryService
             $trends[] = [
                 'academic_year' => $year,
                 'semester_order' => $semester,
-                'semester_name' => StudySemester::nameTh($semester),
+                'semester_name' => $term['semester_name'],
                 'advisors' => array_values($byAdvisor),
             ];
         }
@@ -371,7 +386,7 @@ class AdvisorHistoryService
         return $row;
     }
 
-    private function calculate(Collection $students): array
+    private function calculate(Collection $students, ?array $asOf = null): array
     {
         $annual = [];
         $terms = [];
@@ -382,8 +397,19 @@ class AdvisorHistoryService
         foreach ($students as $student) {
             $code = (string) $student->student_code;
             $attempts = $this->attemptsOf((int) $student->id);
+            $snapshots = $this->termSnapshots((int) $student->id);
+            if ($asOf !== null) {
+                $attempts = array_values(array_filter($attempts, function (array $attempt) use ($asOf): bool {
+                    $period = $this->periodOf($attempt);
+
+                    return $period !== null && $period <= $asOf;
+                }));
+                if ($snapshots !== null) {
+                    $snapshots = array_filter($snapshots, fn (array $snapshot): bool => [$snapshot['year'], $snapshot['semester']] <= $asOf);
+                }
+            }
             $resultTerms[(int) $student->id] = [];
-            if ($attempts === []) {
+            if ($attempts === [] && empty($snapshots)) {
                 continue;
             }
 
@@ -392,8 +418,11 @@ class AdvisorHistoryService
             $planId = (int) $student->study_plan_id;
             $plan = $this->planOf($planId, $code);
 
+            $visibleSnapshots = $snapshots === null ? null : $this->visibleSnapshots($student, $snapshots);
+            $visibleAttempts = $visibleSnapshots === null ? $attempts : array_values(array_filter($attempts, fn (array $attempt): bool =>
+                isset($visibleSnapshots[$attempt['academic_year'].'-'.$attempt['semester_order']])));
             $periods = [];
-            foreach ($attempts as $attempt) {
+            foreach ($visibleAttempts as $attempt) {
                 $period = $this->periodOf($attempt);
                 if ($period === null) {
                     continue;
@@ -403,12 +432,13 @@ class AdvisorHistoryService
                 $periods[$key] ??= ['year' => $year, 'semester' => $semester, 'name' => null, 'study_year' => null];
                 $periods[$key]['name'] = $this->semesterName($attempt, $semester, $periods[$key]['name']);
                 $periods[$key]['study_year'] ??= is_numeric($attempt['study_year'] ?? null) ? (int) $attempt['study_year'] : null;
+                if ($this->hasPublishedResult($attempt)) {
+                    $resultTerms[(int) $student->id][$key] = true;
+                }
             }
 
-            $resultTerms[(int) $student->id] = array_fill_keys(array_keys($periods), true);
-
-            $annualGrades = $this->annualGpa($attempts, $entry);
-            $withHistory += (int) ($periods !== [] || $annualGrades !== []);
+            $annualGrades = $this->annualGpa($visibleAttempts, $entry);
+            $withHistory += (int) ($resultTerms[(int) $student->id] !== [] || $annualGrades !== []);
 
             foreach ($annualGrades as $item) {
                 $range = $this->range($item['gpa']);
@@ -417,6 +447,11 @@ class AdvisorHistoryService
                 $annual[$item['study_year']][$entry]['students'][] = [...$member, 'gpa' => $item['gpa'], 'range' => $range];
             }
 
+            // Registry snapshots include students who have no results in a term.
+            // The result periods remain available for the grade coverage counts.
+            if ($visibleSnapshots !== null) {
+                $periods = array_replace($periods, $visibleSnapshots);
+            }
             ksort($periods, SORT_NATURAL);
             $standings = [];
             foreach ($periods as $key => $period) {
@@ -424,8 +459,15 @@ class AdvisorHistoryService
             }
             foreach ($periods as $key => $period) {
                 $standing = $standings[$key];
-                $standing['pending_courses'] = $this->withCurrentStatus($standing['pending_courses'], $key, $standings, $periods);
-                $status = $standing['plan_status'];
+                $standing['pending_courses'] = $this->withCurrentStatus($standing['pending_courses'], $key, $standings, $periods, $attempts, $plan);
+                $registryStatus = $period['registry_status'] ?? null;
+                $registryKind = $period['status'] ?? 'other';
+                $hasResult = isset($resultTerms[(int) $student->id][$key]);
+                $studying = $snapshots === null || $registryKind === 'studying';
+                $status = $studying ? $standing['plan_status'] : null;
+                if ($snapshots !== null && $studying && ! in_array($status, ['on_plan', 'off_plan', 'unknown', 'curriculum_unavailable'], true)) {
+                    $status = 'unknown';
+                }
                 $name = (string) $period['name'];
 
                 $terms[$key] ??= [
@@ -434,31 +476,50 @@ class AdvisorHistoryService
                     'on_plan' => 0, 'off_plan' => 0, 'retired' => 0, 'unknown' => 0,
                     'students' => [],
                 ];
-                if ($standing['curriculum_unavailable']) {
+                if ($snapshots !== null) {
+                    $terms[$key]['registry_counts'] ??= array_fill_keys(['enrolled', 'graduated', 'terminated', 'resigned', 'leave', 'unknown'], 0);
+                    $terms[$key]['result_count'] = ($terms[$key]['result_count'] ?? 0) + (int) $hasResult;
+                    $terms[$key]['no_result_count'] ??= 0;
+                    if ($registryStatus !== null) {
+                        $terms[$key]['registry_counts'][$registryStatus]++;
+                    }
+                    if ($studying && ! $hasResult) {
+                        $terms[$key]['no_result_count']++;
+                    }
+                }
+                if ($studying && $standing['curriculum_unavailable']) {
                     $terms[$key]['incomplete_curriculum'] = true;
                 }
-                $terms[$key][$status] = ($terms[$key][$status] ?? 0) + 1;
+                if ($status !== null) {
+                    $terms[$key][$status] = ($terms[$key][$status] ?? 0) + 1;
+                }
                 $terms[$key]['students'][] = [
                     ...$member,
                     ...($status === 'off_plan' ? self::pendingDetails($standing['pending_courses']) : []),
-                    'term_study_year' => $period['year'] >= $entry ? $period['year'] - $entry + 1 : null,
-                    'gpax' => $this->gpaxUpTo($attempts, $period['year'], $period['semester']),
+                    'term_study_year' => $registryStatus !== null ? $period['study_year'] : ($period['year'] >= $entry ? $period['year'] - $entry + 1 : null),
+                    'gpax' => $registryStatus !== null ? $period['gpax'] : $this->gpaxUpTo($attempts, $period['year'], $period['semester']),
                     'unassessed_courses' => array_values(array_map(fn ($row) => array_diff_key($row, ['_slot' => true]), $standing['unassessed'])),
                     'plan_status' => $status,
-                    'status_source' => 'calculated',
+                    'status_source' => $snapshots === null ? 'calculated' : ($registryStatus !== null ? 'registry_snapshot' : 'registry_missing'),
+                    ...($snapshots === null ? [] : ['registry_status' => $registryStatus, 'status' => $registryKind, 'has_result' => $hasResult,
+                        'grade_tier' => $period['grade_tier'] ?? 'unknown', 'is_at_risk' => $period['is_at_risk'] ?? false,
+                        'teacher_id' => $period['teacher_id'] ?? null, 'advisor_name' => $period['advisor_name'] ?? null]),
                 ];
             }
         }
 
         $years = [];
-        for ($year = 1; $year <= 4; $year++) {
-            $cohorts = $annual[$year] ?? [];
+        ksort($annual);
+        foreach ($annual as $year => $cohorts) {
             ksort($cohorts);
             $years[] = ['study_year' => $year, 'cohorts' => array_values($cohorts)];
         }
         ksort($terms, SORT_NATURAL);
 
         foreach ($terms as $key => $term) {
+            if (array_key_exists('registry_counts', $term)) {
+                continue;
+            }
             $terms[$key]['no_result_count'] = self::isRegularTerm($term['semester_order'])
                 ? $students->filter(fn (object $student): bool => self::expectsResult($student, $term['academic_year'])
                     && ! isset($resultTerms[(int) $student->id][$key]))->count()
@@ -604,7 +665,12 @@ class AdvisorHistoryService
      * @param  list<array<string, mixed>>|null  $pending
      * @return list<array<string, mixed>>|null
      */
-    private function withCurrentStatus(?array $pending, string $key, array $standings, array $periods): ?array
+    protected function visibleSnapshots(object $student, array $snapshots): array
+    {
+        return $snapshots;
+    }
+
+    protected function withCurrentStatus(?array $pending, string $key, array $standings, array $periods, array $attempts = [], ?array $plan = null): ?array
     {
         if ($pending === null) {
             return null;
@@ -787,8 +853,8 @@ class AdvisorHistoryService
                 || (float) $attempt['credit'] <= 0) {
                 continue;
             }
-            $studyYear = (int) $attempt['academic_year'] - $entryYear + 1;
-            if ($studyYear < 1 || $studyYear > 4) {
+            $studyYear = (int) ($attempt['study_year'] ?? ((int) $attempt['academic_year'] - $entryYear + 1));
+            if ($studyYear < 1) {
                 continue;
             }
             $years[$studyYear] ??= ['credits' => 0, 'points' => 0];

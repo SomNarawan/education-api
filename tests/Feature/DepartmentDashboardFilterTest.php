@@ -90,6 +90,7 @@ class DepartmentDashboardFilterTest extends TestCase
         $this->assertSame(['3001', '3002'], $codes('?calendar=thai'));
         $this->assertSame(['3003'], $codes('?calendar=international'));
         $this->assertSame(['3003'], $codes('?calendar=international&curriculum_id=8'));
+        $this->assertSame([], $codes('?calendar=thai&curriculum_id=8'));
 
         $history = $this->getData(self::URL.'/history?calendar=international');
         $this->assertSame(['2566 ภาคต้น'], array_column($history['academic_terms'], 'term_label'));
@@ -106,6 +107,7 @@ class DepartmentDashboardFilterTest extends TestCase
         // GPAX and study year of that term, not of today.
         $this->assertEquals(0, $roster['3001']['current_gpax']);
         $this->assertSame(1, $roster['3001']['study_year']);
+        $this->assertSame(1, $roster['3001']['term_study_year']);
         $this->assertSame('2565 ภาคต้น', $roster['3001']['latest_grade_term']['term_label']);
         $this->assertSame(['3001'], array_column($data['off_plan_students'], 'student_code'));
         $this->assertSame(['low_gpax'], $data['off_plan_students'][0]['follow_up_reasons']);
@@ -125,6 +127,50 @@ class DepartmentDashboardFilterTest extends TestCase
         $this->assertSame([2019, 2022, 2023], array_values(array_unique($years)));
     }
 
+    public function test_history_uses_only_the_grades_up_to_the_selected_term(): void
+    {
+        $this->student('3004', curriculumId: 4, attempts: [[2022, 1, 'F', 0], [2022, 2, 'A', 4]]);
+
+        $history = $this->getData(self::URL.'/history?calendar=thai&academic_year=2022&semester=1');
+
+        $this->assertSame(['2565 ภาคต้น'], array_column($history['academic_terms'], 'term_label'));
+        $this->assertSame([2022], array_column($history['advisor_trends'], 'academic_year'));
+        $this->assertSame([1], array_column($history['advisor_trends'], 'semester_order'));
+        $students = collect($history['gpa_by_study_year'][0]['cohorts'][0]['students'])->keyBy('student_code');
+        $this->assertEquals(0, $students['3004']['gpa']);
+
+        $full = $this->getData(self::URL.'/history?calendar=thai');
+        $students = collect($full['gpa_by_study_year'][0]['cohorts'][0]['students'])->keyBy('student_code');
+        $this->assertEquals(2, $students['3004']['gpa']);
+    }
+
+    public function test_combined_filters_apply_to_the_overview_history_and_student_lists(): void
+    {
+        $this->student('3004', curriculumId: 4, attempts: [[2022, 1, 'A', 4]], teacherId: 'fengtwo');
+        $this->student('3005', curriculumId: 8, attempts: [[2022, 1, 'A', 4]]);
+        $this->student('3006', curriculumId: 4, attempts: []);
+
+        $query = '?calendar=thai&curriculum_id=4&teacher_id=fengone&academic_year=2022&semester=1';
+        $overview = $this->getData(self::URL.$query);
+        $roster = collect($overview['by_entry_year'])->flatMap(fn (array $year) => $year['students']);
+        $this->assertSame(2, $overview['totals']['studying']);
+        $this->assertEqualsCanonicalizing(['3001', '3002'], $roster->pluck('student_code')->all());
+        $this->assertEqualsCanonicalizing(['3001'], array_column($overview['off_plan_students'], 'student_code'));
+
+        $history = $this->getData(self::URL.'/history'.$query);
+        $this->assertSame(['2565 ภาคต้น'], array_column($history['academic_terms'], 'term_label'));
+        $this->assertSame(1, $history['academic_terms'][0]['no_result_count']);
+        $annualStudents = collect($history['gpa_by_study_year'][0]['cohorts'][0]['students']);
+        $this->assertEqualsCanonicalizing(['3001', '3002'], $annualStudents->pluck('student_code')->all());
+
+        $term = $this->getData(self::URL.'/history/2022/1'.$query)['students'];
+        $this->assertEqualsCanonicalizing(['3001', '3002'], array_column($term, 'student_code'));
+        $missing = $this->getData(self::URL.'/history/2022/1/missing'.$query)['students'];
+        $this->assertSame(['3006'], array_column($missing, 'student_code'));
+        $risk = $this->getData(self::URL.'/gpax/range_0_00_1_74'.$query)['students'];
+        $this->assertSame(['3001'], array_column($risk, 'student_code'));
+    }
+
     public function test_a_term_needs_both_its_year_and_semester(): void
     {
         $this->getJson(self::URL.'?academic_year=2022', $this->headers())->assertUnprocessable();
@@ -137,10 +183,10 @@ class DepartmentDashboardFilterTest extends TestCase
     }
 
     /** @param list<array{int, int, string, int}> $attempts academic year, semester, grade and point */
-    private function student(string $code, int $curriculumId, array $attempts, int $statusId = 1): void
+    private function student(string $code, int $curriculumId, array $attempts, int $statusId = 1, string $teacherId = 'fengone'): void
     {
         $this->ids[$code] = $this->insertStudent([
-            'student_code' => $code, 'teacher_id' => 'fengone', 'teacher_full_name' => 'อาจารย์หนึ่ง',
+            'student_code' => $code, 'teacher_id' => $teacherId, 'teacher_full_name' => 'อาจารย์หนึ่ง',
             'student_status_id' => $statusId, 'entry_year' => 2022, 'study_year' => 4,
             'gpax' => 3.00, 'study_plan_id' => 3, 'curriculum_id' => $curriculumId,
         ]);

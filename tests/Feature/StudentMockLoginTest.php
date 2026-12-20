@@ -78,15 +78,18 @@ class StudentMockLoginTest extends TestCase
         $this->withToken($this->token(['student']))->getJson('/api/me')->assertOk();
     }
 
-    public function test_existing_advisor_has_department_head_permission_only_in_local_mock_login(): void
+    public function test_mock_login_never_grants_department_head_permission(): void
     {
         config(['mock_login.enabled' => true]);
         $this->app->instance('env', 'local');
         $this->getJson('/api/mock-login/search?q=mock-department-head')->assertOk()->assertExactJson([]);
-        $this->withToken($this->teacherLoginToken('fengvry'))->getJson('/api/me')->assertOk()
-            ->assertJsonPath('data.role', ['teacher', 'admin', 'department_head'])
+        $token = $this->teacherLoginToken('fengvry');
+        $this->withToken($token)->getJson('/api/me')->assertOk()
+            ->assertJsonPath('data.role', ['teacher', 'admin'])
             ->assertJsonPath('data.current_role', 'teacher')
             ->assertJsonPath('data.department_id', 1);
+        $this->withToken($token)->getJson('/api/students/department-dashboard')->assertForbidden();
+        $this->withToken($token)->getJson('/api/students/department-dashboard/options')->assertForbidden();
 
         $this->withToken($this->teacherLoginToken('mock-teacher?department_head=1'))->getJson('/api/me')->assertOk()
             ->assertJsonPath('data.role', ['teacher']);

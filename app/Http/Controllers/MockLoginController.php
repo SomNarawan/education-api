@@ -71,9 +71,6 @@ class MockLoginController extends Controller
             || $systemTeacher['is_admin'];
 
         $role = $isAdmin ? ['teacher', 'admin'] : ['teacher'];
-        if (app()->isLocal() && ($systemTeacher['is_department_head'] ?? false) === true && (int) $systemTeacher['department_id'] > 0) {
-            $role[] = 'department_head';
-        }
 
         return $this->redirectWithToken($issuer, [
             'nontri_id' => $systemTeacher['nontri_id'],
@@ -114,7 +111,7 @@ class MockLoginController extends Controller
     }
 
     /**
-     * @return array<int, array{nontri_id: string, full_name_th: string, department_id: int|null, faculty_id: int|null, is_admin: bool, is_department_head?: bool}>
+     * @return array<int, array{nontri_id: string, full_name_th: string, department_id: int|null, faculty_id: int|null, is_admin: bool}>
      */
     private function mockUsers(): array
     {

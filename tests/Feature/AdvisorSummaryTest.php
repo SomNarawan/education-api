@@ -144,7 +144,7 @@ class AdvisorSummaryTest extends TestCase
         $this->assertSame(['3'], array_column($gpax, 'student_code'));
     }
 
-    public function test_department_advisor_trends_use_annual_regular_terms_and_department_membership(): void
+    public function test_department_advisor_trends_use_available_terms_and_department_membership(): void
     {
         $this->insertDepartment(2);
         DB::table('students')->where('student_code', '2')->update(['system_department_id' => 2]);
@@ -156,14 +156,14 @@ class AdvisorSummaryTest extends TestCase
         foreach ([
             '1' => [[2022, 1, 'F'], [2023, 1, 'F'], [2024, 1, 'A']],
             '2' => [[2024, 1, 'A']],
-            '3' => [[2021, 1, 'A'], [2025, 3, 'A']],
+            '3' => [[2021, 1, 'A'], [2025, 3, 'A'], [2025, 7, 'A', 'ภาคพิเศษตามข้อมูล']],
             '11' => [[2024, 1, 'A'], [2024, 2, 'A']],
             '13' => [[2024, 1, 'A']],
         ] as $code => $terms) {
             Storage::disk('local')->put("data/grade_attempts/$code.json", json_encode(['grade_attempts' => array_map(
                 fn (array $term) => [
                     'student_code' => (string) $code, 'academic_year' => $term[0], 'study_year' => 1,
-                    'semester_order' => $term[1], 'course_code' => '00000001', 'enrollment_type' => 'credit',
+                    'semester_order' => $term[1], 'semester' => $term[3] ?? null, 'course_code' => '00000001', 'enrollment_type' => 'credit',
                     'credit' => 3, 'grade_letter' => $term[2], 'grade_point' => $term[2] === 'A' ? 4 : 0,
                 ],
                 $terms,
@@ -172,9 +172,13 @@ class AdvisorSummaryTest extends TestCase
 
         $headers = $this->headersFor(['teacher', 'department_head'], 'teacher', 'fengone', 1);
         $trends = $this->getJson(self::DEPARTMENT_URL.'/history', $headers)->assertOk()->json('data.advisor_trends');
-        // Every year is sent; the page shows the three up to the chosen term.
-        $this->assertSame([2021, 2022, 2023, 2024, 2024], array_column($trends, 'academic_year'));
-        $this->assertSame([1, 1, 1, 1, 2], array_column($trends, 'semester_order'));
+        // All terms with results are sent, including summer and a named custom term.
+        $this->assertSame([2021, 2022, 2023, 2024, 2024, 2025, 2025], array_column($trends, 'academic_year'));
+        $this->assertSame([1, 1, 1, 1, 2, 3, 7], array_column($trends, 'semester_order'));
+        $this->assertSame('ภาคฤดูร้อน', $trends[5]['semester_name']);
+        $this->assertSame('ภาคพิเศษตามข้อมูล', $trends[6]['semester_name']);
+        $this->assertSame(['fengone'], array_column($trends[5]['advisors'], 'teacher_id'));
+        $this->assertSame(['fengone'], array_column($trends[6]['advisors'], 'teacher_id'));
         array_shift($trends);
         $this->assertSame(1, $trends[0]['advisors'][0]['off_plan']);
         $this->assertSame(1, $trends[1]['advisors'][0]['off_plan']);

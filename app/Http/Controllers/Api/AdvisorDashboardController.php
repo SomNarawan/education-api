@@ -2,10 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Constants\Status;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
-use App\Models\Student;
 use App\Services\External\CmisService;
 use App\Services\Students\AdvisorWarehouseBacklog;
 use Illuminate\Database\QueryException;
@@ -55,18 +53,13 @@ class AdvisorDashboardController extends Controller
             return ApiResponse::error(__('errors.auth.teacher_admin_only'), 403);
         }
 
-        $students = Student::query()->whereIn('student_status_id', function ($query): void {
-            $query->select('id')->from('student_statuses')->where('status_name', Status::STUDYING);
-        });
+        $department = null;
         if ($scope === 'department') {
             $department = filter_var($claims['department_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             if ($department === false || ! in_array('department_head', (array) ($claims['role'] ?? []), true)) {
                 return ApiResponse::error('บัญชีนี้ไม่มีสิทธิ์ดูรายงานของภาควิชา', 403);
             }
 
-            $students->where('system_department_id', $department);
-        } else {
-            $students->where('teacher_id', $teacherId);
         }
 
         if (! config('database.connections.advisor_dw.host')) {
@@ -74,9 +67,7 @@ class AdvisorDashboardController extends Controller
         }
 
         try {
-            $codes = $students->distinct()->pluck('student_code')->map(fn ($code) => (string) $code)->all();
-
-            return ApiResponse::success(['scope' => $scope, ...$warehouse->summarize($codes)]);
+            return ApiResponse::success(['scope' => $scope, ...$warehouse->summarize($scope === 'advisor' ? $teacherId : null, $department)]);
         } catch (QueryException) {
             return ApiResponse::error('โหลดข้อมูลจากฐานรายงานไม่สำเร็จ', 503);
         }

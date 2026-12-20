@@ -64,7 +64,7 @@ class AdvisorSummaryController extends Controller
         }
 
         return ApiResponse::success(
-            $this->history->summarize($this->summary->studentRows($advisor[0])),
+            $this->history->summarize($this->summary->studentRows($advisor[0], history: true)),
             __('success.advisor_summary.loaded')
         );
     }
@@ -78,7 +78,7 @@ class AdvisorSummaryController extends Controller
         }
 
         return ApiResponse::success(
-            ['students' => $this->history->termStudents($this->summary->studentRows($advisor[0]), $academicYear, $semester)],
+            ['students' => $this->history->termStudents($this->summary->studentRows($advisor[0], asOf: [$academicYear, $semester]), $academicYear, $semester)],
             __('success.advisor_summary.loaded')
         );
     }

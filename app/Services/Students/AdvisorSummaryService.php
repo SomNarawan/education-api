@@ -83,7 +83,7 @@ class AdvisorSummaryService
      * The non-deleted students of an advisor, with the columns the overview and
      * the history need.
      */
-    public function studentRows(?string $teacherId, ?int $departmentId = null, ?array $curriculumIds = null): Collection
+    public function studentRows(?string $teacherId, ?int $departmentId = null, ?array $curriculumIds = null, ?array $asOf = null, bool $history = false): Collection
     {
         $rows = $teacherId === null && $departmentId === null
             ? collect()
@@ -128,19 +128,24 @@ class AdvisorSummaryService
      * the plan result files of the studying students only. The history of past
      * terms is served separately by AdvisorHistoryService.
      *
-     * With a past term ($asOf: academic year and semester) only the students
-     * with results in it are counted, assessed with the grades up to it. Their
-     * advisor is today's: the history of advisors is not kept.
+     * With a past term ($asOf: academic year and semester), the registry
+     * snapshot determines the population and status when the source has one.
+     * The legacy source falls back to students with results in that term.
      *
      * @param  list<int>|null  $curriculumIds
      * @param  array{int, int}|null  $asOf
      */
     public function overview(?string $teacherId, ?int $departmentId = null, ?array $curriculumIds = null, ?array $asOf = null): array
     {
-        $rows = $this->studentRows($teacherId, $departmentId, $curriculumIds);
+        $rows = $this->studentRows($teacherId, $departmentId, $curriculumIds, $asOf);
         $atTerm = null;
+        $registryAtTerm = false;
         if ($asOf !== null) {
             $atTerm = collect($this->history->termStudents($rows, $asOf[0], $asOf[1], includeAdvisorTrends: $departmentId !== null && $teacherId === null))->keyBy('id');
+            $registryAtTerm = $atTerm->contains(fn (array $student): bool => array_key_exists('registry_status', $student));
+            if ($registryAtTerm) {
+                $atTerm = $atTerm->filter(fn (array $student): bool => $student['registry_status'] !== null);
+            }
             $rows = $rows->filter(fn (object $row): bool => $atTerm->has((int) $row->id))->values();
         }
 
@@ -166,8 +171,12 @@ class AdvisorSummaryService
                 // The figures of that term replace today's; the row is not saved.
                 $row->gpax = $then['gpax'];
                 $row->study_year = $then['term_study_year'];
+                if (array_key_exists('grade_tier', $then)) {
+                    $row->grade_tier = $then['grade_tier'];
+                    $row->is_at_risk = $then['is_at_risk'];
+                }
             }
-            $kind = $then !== null ? 'studying' : $this->statusKind((string) $row->status_name);
+            $kind = $then !== null ? ($then['status'] ?? 'studying') : $this->statusKind((string) $row->status_name);
             $year = (int) $row->entry_year;
 
             $byEntryYear[$year] ??= [
@@ -194,6 +203,10 @@ class AdvisorSummaryService
                 'current_gpax' => $row->gpax === null ? null : (float) $row->gpax,
                 'gpax' => $row->gpax === null ? null : (float) $row->gpax,
                 'status' => $kind,
+                ...($then === null ? [] : ['term_study_year' => $then['term_study_year']]),
+                ...($then !== null && array_key_exists('registry_status', $then) ? ['registry_status' => $then['registry_status']] : []),
+                ...($then === null && property_exists($row, 'registry_status') ? ['registry_status' => $row->registry_status] : []),
+                ...(property_exists($row, 'grade_tier') ? ['grade_tier' => $row->grade_tier, 'is_at_risk' => $row->is_at_risk] : []),
                 ...($departmentId === null ? [] : ['admission_channel' => $row->admission_channel]),
             ];
             $advisorId = $showAdvisorBreakdown ? (string) ($row->teacher_id ?? '') : '';
@@ -217,14 +230,14 @@ class AdvisorSummaryService
                 continue;
             }
 
-            $range = $this->rangeOf($row->gpax);
+            $range = $this->studentRange((array) $row);
 
-            if ($range === self::NO_GPAX) {
+            if ($row->gpax === null) {
                 $gpaxMissing++;
             } elseif ((float) $row->gpax === 0.0) {
                 $gpaxZero++;
             }
-            if ($range === self::NO_GPAX || (float) $row->gpax === 0.0) {
+            if ($row->gpax === null || (float) $row->gpax === 0.0) {
                 $gpaxIssueStudents[] = $departmentId === null ? $student : [...$student, 'advisor_name' => $row->advisor_name];
             }
 
@@ -240,7 +253,7 @@ class AdvisorSummaryService
                 $usingImport = $usingImport || ! empty($assessment['used_import']);
                 $plan = $student['plan_status'];
                 $pending = $assessment['confirmed'] ?? [];
-                $followUp = $plan === self::PLAN_OFF ? $this->followUpReasons($row, $student['over_duration']) : [];
+                $followUp = $plan === self::PLAN_OFF ? $this->followUpReasons($row, $student['over_duration'], $asOf) : [];
                 if (! empty($assessment['unassessed'])) {
                     $unitReviewStudents[] = $rosterStudent;
                 }
@@ -277,6 +290,7 @@ class AdvisorSummaryService
             'teacher_id' => $teacherId,
             'teacher_full_name' => $teacherId === null ? null : $this->teacherName($teacherId, $departmentId),
             'totals' => $totals,
+            'registry_at_term' => $registryAtTerm,
             'studying_gpax' => $studyingGpax,
             'graduated_gpax' => $graduatedGpax,
             'studying_by_study_year' => array_map(
@@ -332,13 +346,13 @@ class AdvisorSummaryService
 
             return array_values(array_filter(
                 array_merge([], ...$roster),
-                fn (array $student): bool => $this->rangeOf($student['current_gpax']) === $range,
+                fn (array $student): bool => $student['status'] === 'studying' && $this->studentRange($student) === $range,
             ));
         }
 
         $students = [];
         foreach ($this->studentRows($teacherId, $departmentId, $curriculumIds) as $row) {
-            if ($row->status_name !== Status::STUDYING || $this->rangeOf($row->gpax) !== $range) {
+            if ($row->status_name !== Status::STUDYING || $this->studentRange((array) $row) !== $range) {
                 continue;
             }
 
@@ -350,6 +364,8 @@ class AdvisorSummaryService
                 'full_name_th' => $row->full_name_th,
                 'study_year' => $row->study_year === null ? null : (int) $row->study_year,
                 'current_gpax' => $row->gpax === null ? null : (float) $row->gpax,
+                'status' => 'studying',
+                ...(property_exists($row, 'registry_status') ? ['registry_status' => $row->registry_status] : []),
                 'plan_status' => $this->planStatusOf($pending),
                 'unassessed_courses' => $pending['unassessed'] ?? [],
                 'latest_grade_term' => $this->history->latestTermOf((int) $row->id),
@@ -405,10 +421,10 @@ class AdvisorSummaryService
      *
      * @return list<'low_gpax'|'over_duration'>
      */
-    private function followUpReasons(object $row, bool $overDuration): array
+    protected function followUpReasons(object $row, bool $overDuration, ?array $asOf = null): array
     {
         $lowGpax = $row->gpax !== null && (float) $row->gpax < self::FOLLOW_UP_GPAX
-            && ((float) $row->gpax > 0 || $this->history->hasGradedCredit((int) $row->id));
+            && ((float) $row->gpax > 0 || $this->history->hasGradedCredit((int) $row->id, $asOf));
 
         return [...($lowGpax ? ['low_gpax'] : []), ...($overDuration ? ['over_duration'] : [])];
     }
@@ -421,7 +437,7 @@ class AdvisorSummaryService
     }
 
     /** Past the last study year of the study plan. Never true when either is unknown. */
-    private function isOverDuration(object $row): bool
+    protected function isOverDuration(object $row): bool
     {
         $planYears = $this->history->planYears((int) $row->study_plan_id, (string) $row->student_code);
 
@@ -479,7 +495,7 @@ class AdvisorSummaryService
     /**
      * @return array<string, int>
      */
-    private function emptyRanges(): array
+    protected function emptyRanges(): array
     {
         return [
             self::RANGE_HIGH => 0,
@@ -490,7 +506,7 @@ class AdvisorSummaryService
         ];
     }
 
-    private function rangeOf(mixed $gpax): string
+    protected function rangeOf(mixed $gpax): string
     {
         if ($gpax === null || ! is_numeric($gpax)) {
             return self::NO_GPAX;
@@ -504,6 +520,11 @@ class AdvisorSummaryService
             $value >= 1.75 => self::RANGE_WARNING,
             default => self::RANGE_RISK,
         };
+    }
+
+    protected function studentRange(array $student): string
+    {
+        return $this->rangeOf($student['gpax'] ?? $student['current_gpax'] ?? null);
     }
 
     private function statusKind(string $statusName): string

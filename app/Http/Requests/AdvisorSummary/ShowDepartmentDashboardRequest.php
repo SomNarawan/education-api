@@ -9,7 +9,7 @@ class ShowDepartmentDashboardRequest extends ShowAdvisorSummaryRequest
     {
         return [
             ...parent::rules(),
-            'calendar' => ['sometimes', 'nullable', 'in:thai,international'],
+            'calendar' => ['sometimes', 'nullable', 'in:thai,international,unknown'],
             'curriculum_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
             // A past term to look back at; without it the latest data is shown.
             'academic_year' => ['required_with:semester', 'integer', 'between:2000,2100'],

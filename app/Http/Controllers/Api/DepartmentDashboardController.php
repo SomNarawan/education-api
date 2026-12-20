@@ -45,7 +45,8 @@ class DepartmentDashboardController extends Controller
         [$departmentId, $teacherId, $curriculumIds] = $this->scope($request);
 
         return ApiResponse::success($this->history->summarize(
-            $this->summary->studentRows($teacherId, $departmentId, $curriculumIds), includeAdvisorTrends: $teacherId === null,
+            $this->summary->studentRows($teacherId, $departmentId, $curriculumIds, $this->pastTerm($request), true), includeAdvisorTrends: $teacherId === null,
+            asOf: $this->pastTerm($request),
         ));
     }
 
@@ -59,11 +60,11 @@ class DepartmentDashboardController extends Controller
     public function termStudents(ShowDepartmentDashboardRequest $request, int $academicYear, int $semester): JsonResponse
     {
         [$departmentId, $teacherId, $curriculumIds] = $this->scope($request);
-        $rows = $this->summary->studentRows($teacherId, $departmentId, $curriculumIds);
+        $rows = $this->summary->studentRows($teacherId, $departmentId, $curriculumIds, [$academicYear, $semester]);
         $advisors = $rows->pluck('advisor_name', 'id');
 
         return ApiResponse::success(['students' => array_map(
-            fn (array $student) => [...$student, 'advisor_name' => $advisors[$student['id']] ?? null],
+            fn (array $student) => [...$student, 'advisor_name' => $student['advisor_name'] ?? $advisors[$student['id']] ?? null],
             $this->history->termStudents($rows, $academicYear, $semester, includeAdvisorTrends: $teacherId === null),
         )]);
     }

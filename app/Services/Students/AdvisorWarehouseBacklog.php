@@ -6,36 +6,42 @@ use Illuminate\Support\Facades\DB;
 
 class AdvisorWarehouseBacklog
 {
-    /** @param list<string> $authorizedStudentCodes Current studying students in the Education scope. */
-    public function summarize(array $authorizedStudentCodes): array
+    public function summarize(?string $teacherId, ?int $departmentId = null): array
     {
         $result = [
-            'enrolled' => count($authorizedStudentCodes),
+            'enrolled' => 0,
             'plan_coverage' => 0,
             'academic_year' => null,
-            'students_by_plan_status' => ['on_plan' => 0, 'off_plan' => 0, 'unknown' => count($authorizedStudentCodes)],
+            'students_by_plan_status' => ['on_plan' => 0, 'off_plan' => 0, 'unknown' => 0],
             'courses' => [],
         ];
-        if ($authorizedStudentCodes === []) {
+        if ($teacherId === null && $departmentId === null) {
             return $result;
         }
         $db = DB::connection('advisor_dw');
-        $students = $db->table('dim_student')->whereIn('student_code', $authorizedStudentCodes)->select('student_key');
         $latest = $db->table('fact_student_term_snapshot as snapshot')
             ->join('dim_academic_term as term', 'term.term_key', '=', 'snapshot.term_key')
-            ->whereIn('snapshot.student_key', clone $students)
-            ->select('snapshot.student_key', 'snapshot.plan_status', 'snapshot.curriculum_key', 'term.academic_year')
+            ->leftJoin('dim_advisor as advisor', 'advisor.advisor_key', '=', 'snapshot.advisor_key')
+            ->select('snapshot.student_key', 'snapshot.plan_status', 'snapshot.curriculum_key', 'snapshot.registry_status', 'snapshot.department_key', 'advisor.advisor_code', 'term.academic_year')
             ->selectRaw('ROW_NUMBER() OVER (
                 PARTITION BY snapshot.student_key
                 ORDER BY term.term_order DESC, snapshot.term_key DESC, snapshot.curriculum_key
             ) AS latest');
 
-        $currentStudents = $db->query()->fromSub($latest, 'current_term')->where('latest', 1);
+        $currentStudents = $db->query()->fromSub($latest, 'current_term')->where('latest', 1)->where('registry_status', 'enrolled');
+        if ($teacherId !== null) {
+            $currentStudents->where('advisor_code', $teacherId);
+        }
+        if ($departmentId !== null) {
+            $currentStudents->where('department_key', $departmentId);
+        }
         foreach ((clone $currentStudents)->get(['plan_status', 'academic_year']) as $student) {
+            $result['enrolled']++;
             $result['academic_year'] = max($result['academic_year'] ?? 0, (int) $student->academic_year);
             if (in_array($student->plan_status, ['on_plan', 'off_plan'], true)) {
                 $result['students_by_plan_status'][$student->plan_status]++;
-                $result['students_by_plan_status']['unknown']--;
+            } else {
+                $result['students_by_plan_status']['unknown']++;
             }
         }
 
@@ -47,6 +53,7 @@ class AdvisorWarehouseBacklog
         $result['plan_coverage'] = (clone $due)->distinct()->count('plan.student_key');
 
         // Code versions share one reason per student and course. A student can have both F and W.
+        $eligible = "AND attempt.enrollment_type = 'credit' AND attempt.credit_unit = plan.credit_unit";
         $reasons = $due->where('plan.is_on_plan', 0)
             ->select('plan.student_key', 'plan.subject_code', 'plan.cohort_year')
             ->selectRaw("CASE WHEN plan.plan_course_status = 'not_registered' THEN 1 ELSE 0 END AS never_registered")
@@ -55,14 +62,14 @@ class AdvisorWarehouseBacklog
                 JOIN dim_subject AS version ON version.subject_key = attempt.subject_key
                 JOIN dim_grade AS grade ON grade.grade_key = attempt.grade_key
                 WHERE attempt.student_key = plan.student_key AND version.subject_code = plan.subject_code
-                  AND grade.grade_letter = 'F'
+                  AND plan.plan_course_status <> 'not_registered' AND grade.is_pass = 0 AND grade.is_withdrawn = 0 AND grade.grade_key NOT IN (0, 99) {$eligible}
             ) AS f")
             ->selectRaw("EXISTS (
                 SELECT 1 FROM fact_student_course AS attempt
                 JOIN dim_subject AS version ON version.subject_key = attempt.subject_key
                 JOIN dim_grade AS grade ON grade.grade_key = attempt.grade_key
                 WHERE attempt.student_key = plan.student_key AND version.subject_code = plan.subject_code
-                  AND grade.grade_letter = 'W'
+                  AND plan.plan_course_status <> 'not_registered' AND grade.is_withdrawn = 1 {$eligible}
             ) AS w");
 
         $totals = $db->query()->fromSub($reasons, 'pending')

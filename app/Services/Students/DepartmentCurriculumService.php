@@ -2,8 +2,8 @@
 
 namespace App\Services\Students;
 
+use App\Contracts\CmisApi;
 use App\Services\AcademicCalendars\AcademicCalendarPeriodResolver;
-use App\Services\External\CmisService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +20,7 @@ class DepartmentCurriculumService
     private const LEVELS = ['master' => 'ปริญญาโท', 'doctoral' => 'ปริญญาเอก', 'doctorate' => 'ปริญญาเอก'];
 
     public function __construct(
-        private readonly CmisService $cmis,
+        private readonly CmisApi $cmis,
         private readonly AcademicCalendarPeriodResolver $calendars,
     ) {}
 
@@ -87,21 +87,19 @@ class DepartmentCurriculumService
      */
     public function selectedIds(int $departmentId, ?string $calendar, ?int $curriculumId): ?array
     {
-        if ($curriculumId !== null) {
-            return [$curriculumId];
-        }
         if ($calendar === null) {
-            return null;
+            return $curriculumId === null ? null : [$curriculumId];
         }
 
         return array_values(array_column(array_filter(
             $this->curricula($departmentId),
-            fn (array $curriculum): bool => $curriculum['calendar'] === $calendar,
+            fn (array $curriculum): bool => $curriculum['calendar'] === $calendar
+                && ($curriculumId === null || $curriculum['id'] === $curriculumId),
         ), 'id'));
     }
 
     /** @return array<int, array> CMIS curricula by id; empty when CMIS cannot be reached, which is not cached. */
-    private function cmisCurricula(): array
+    protected function cmisCurricula(): array
     {
         $key = 'department-dashboard:curricula';
         $known = Cache::get($key);
