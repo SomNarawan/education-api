@@ -121,6 +121,11 @@
         $DC exec -u www-data backend php artisan db:seed --force    (รันทุกครั้ง: เติมข้อมูลตั้งต้นที่เพิ่มใหม่ เช่นประเภท sync)
         เช็ก /api/health
 
+    ดูว่า deploy ตัวไหนอยู่: API ดูที่ "version" และ "commit" ใน /api/health
+    หน้าเว็บดูที่ท้ายเมนูด้านซ้าย เช่น v1.0.0 และชี้เมาส์ที่เลขนั้นเพื่อดู commit
+    commit ต้องตรงกับ  git rev-parse --short=7 HEAD  ของแต่ละ repo
+    ก่อนออกรุ่นใหม่ให้เพิ่มเลขใน config/app.php (API) และ package.json (เว็บ)
+
     รอบที่เพิ่ม "สถานะย่อย" (student_sub_statuses): migrate เพิ่ม column ใน students และตัด
     column ที่ไม่ใช้แล้วของ student_statuses (สถานะเปิดปิด, ผู้สร้าง/ผู้แก้ไข, วันที่) ออกถาวร
     ให้สำรองฐานข้อมูลก่อนรัน

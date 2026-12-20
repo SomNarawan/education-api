@@ -429,6 +429,7 @@ imports/
 
 `GET /api/health` ตรวจ `database`, `migrations`, `queue`, `storage`, `frontend`, `cmis` และ `personnel_api`
 
+- `version` และ `commit` บอกว่า deploy ตัวไหนอยู่ แสดงเสมอโดยไม่ต้องใช้ token: `version` ตั้งใน `config/app.php` (เพิ่มเลขทุกครั้งที่ออกรุ่นใหม่) ส่วน `commit` อ่านจาก `.git` เอง จึงเปลี่ยนตามทุก `git pull`
 - critical check ล้มเหลว: status `down`, HTTP 503
 - external service ล้มเหลว: status `degraded`, HTTP 200
 - ไม่มี health token: แสดงเฉพาะ `ok`, `skipped` และ `critical`

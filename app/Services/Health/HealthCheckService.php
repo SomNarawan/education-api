@@ -22,6 +22,8 @@ class HealthCheckService
 {
     private const CRITICAL = ['database', 'migrations', 'queue', 'storage'];
 
+    public function __construct(private readonly DeployedVersion $deployedVersion) {}
+
     public function isAuthorized(?string $token): bool
     {
         $expected = (string) config('health.token');
@@ -30,7 +32,7 @@ class HealthCheckService
     }
 
     /**
-     * @return array{status: string, message: string, checked_at: string, checks: array<string, array<string, mixed>>}
+     * @return array{status: string, version: string, commit: string|null, message: string, checked_at: string, checks: array<string, array<string, mixed>>}
      */
     public function report(bool $detailed): array
     {
@@ -58,6 +60,8 @@ class HealthCheckService
 
         $report = [
             'status' => $status,
+            'version' => $this->deployedVersion->version(),
+            'commit' => $this->deployedVersion->commit(),
             'message' => $this->message($status, $failed->keys()->all()),
             'checked_at' => now()->toIso8601String(),
             'checks' => $detailed

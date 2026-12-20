@@ -9,7 +9,7 @@ use OpenApi\Spec as OA;
     path: '/api/health',
     operationId: 'getHealth',
     summary: 'Check service health',
-    description: 'Returns 200 for healthy or degraded status and 503 when a critical dependency is down.',
+    description: 'Reports the running version and git commit. Returns 200 for healthy or degraded status and 503 when a critical dependency is down.',
     tags: ['Health'],
     responses: [
         new OA\Response(response: 200, description: 'Service is healthy or degraded'),

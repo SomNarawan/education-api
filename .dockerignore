@@ -1,6 +1,10 @@
 .env
 .env.*
+# From .git only what DeployedVersion needs to tell the commit.
 .git
+!.git/HEAD
+!.git/packed-refs
+!.git/refs/heads
 .gitignore
 node_modules
 vendor
