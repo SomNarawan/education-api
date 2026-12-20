@@ -48,6 +48,7 @@ class RoleAuthorizationTest extends TestCase
             ['GET', '/api/grades/import/template'],
             ['POST', '/api/grades/import'],
             ['GET', '/api/syncs'],
+            ['GET', '/api/syncs/history'],
             ['GET', '/api/student-academic-period-sync/preview'],
             ['GET', '/api/student-academic-period-sync/history'],
             ['POST', '/api/student-academic-period-sync'],

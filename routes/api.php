@@ -146,6 +146,7 @@ Route::middleware('role:admin,teacher')->group(function (): void {
 
 Route::middleware('role:admin')->group(function (): void {
     Route::get('/syncs', [SyncController::class, 'index']);
+    Route::get('/syncs/history', [SyncController::class, 'history']);
 
     Route::prefix('student-academic-period-sync')->group(function (): void {
         Route::get('/preview', [StudentAcademicPeriodSyncController::class, 'preview']);
