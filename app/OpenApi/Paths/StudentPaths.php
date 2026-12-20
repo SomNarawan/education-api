@@ -23,12 +23,12 @@ use OpenApi\Spec as OA;
     errors: [401, 422],
 )]
 #[ApiOperation(method: OA\HttpMethod::Post, path: '/api/students', operationId: 'createStudent', summary: 'Create a student', tags: ['Students'], requestSchema: 'StudentCreateRequest', success: 201, errors: [401, 403, 422])]
-#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/studying', operationId: 'listStudyingStudents', summary: 'List the students of an advisor and study plan with the chosen student status', tags: ['Students'], parameters: [
+#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/by-advisor', operationId: 'listStudentsByAdvisor', summary: 'List the students of an advisor and study plan with the chosen student status', tags: ['Students'], parameters: [
     new OA\Parameter\Query(name: 'teacher_id', required: true, schema: new OA\Schema(type: OA\Type::String, maxLength: 50)),
     new OA\Parameter\Query(name: 'study_plan_id', required: true, schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
     new OA\Parameter\Query(name: 'student_status_id', required: true, schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
 ], errors: [401, 403, 422])]
-#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/studying/without-advisor', operationId: 'listStudentsWithoutAdvisor', summary: 'List the students of a study plan with the chosen student status and no advisor', tags: ['Students'], parameters: [
+#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/without-advisor', operationId: 'listStudentsWithoutAdvisor', summary: 'List the students of a study plan with the chosen student status and no advisor', tags: ['Students'], parameters: [
     new OA\Parameter\Query(name: 'study_plan_id', required: true, schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
     new OA\Parameter\Query(name: 'student_status_id', required: true, schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
 ], errors: [401, 403, 422])]
@@ -84,7 +84,8 @@ use OpenApi\Spec as OA;
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{id}/enrollments', operationId: 'getStudentEnrollments', summary: 'Get enrollment data', tags: ['Student Academic Data'], errors: [401, 403, 404])]
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{id}/enrollment-statuses', operationId: 'getStudentEnrollmentStatuses', summary: 'Get passed, failed, and excess enrollment data', tags: ['Student Academic Data'], errors: [401, 403, 404])]
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{id}/performance-summary', operationId: 'getStudentPerformanceSummary', summary: 'Get student performance charts and summaries', tags: ['Student Academic Data'], errors: [401, 403, 404])]
-#[ApiOperation(method: OA\HttpMethod::Delete, path: '/api/students/{id}/grades', operationId: 'resetStudentGrades', summary: 'Reset all or one semester of student grades', tags: ['Student Academic Data'], requestSchema: 'ResetStudentGradesRequest', errors: [401, 403, 404, 422])]
+#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/students/{id}/grades', operationId: 'listStudentGrades', summary: 'List the stored grades of a student, one per course and term', tags: ['Student Academic Data'], errors: [401, 403, 404])]
+#[ApiOperation(method: OA\HttpMethod::Delete, path: '/api/students/{id}/grades', operationId: 'resetStudentGrades', summary: 'Reset all, one semester or one course of student grades', tags: ['Student Academic Data'], requestSchema: 'ResetStudentGradesRequest', errors: [401, 403, 404, 409, 422])]
 
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/notes', operationId: 'listStudentNotes', summary: 'List notes for a student', tags: ['Student Notes'], parameters: [new OA\Parameter\Query(name: 'student_id', required: true, schema: new OA\Schema(type: OA\Type::Integer, minimum: 1))], errors: [401, 403, 422])]
 #[ApiOperation(method: OA\HttpMethod::Post, path: '/api/notes', operationId: 'createStudentNote', summary: 'Create a student note', tags: ['Student Notes'], requestSchema: 'NoteWriteRequest', success: 201, errors: [401, 403, 422])]

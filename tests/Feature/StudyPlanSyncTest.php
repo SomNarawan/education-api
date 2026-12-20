@@ -66,7 +66,14 @@ class StudyPlanSyncTest extends TestCase
             ->assertJsonPath('data.sync_type', Sync::TYPE_STUDY_PLAN)
             ->assertJsonPath('data.status', 'success')
             ->assertJsonPath('data.updated_count', 2)
-            ->assertJsonPath('data.skipped_count', 0);
+            ->assertJsonPath('data.skipped_count', 0)
+            ->assertJsonPath('data.result', [
+                'outcome' => 'updated',
+                'updated' => ['รายวิชาในแผน', 'โครงสร้างหลักสูตร', 'ข้อมูลนิสิต 2 คน'],
+                'not_updated' => [],
+                'failed' => [],
+                'notes' => ['หลักสูตร: CUR-ENG-2565', 'แผนการเรียน: แผนสหกิจศึกษา'],
+            ]);
 
         $disk = Storage::disk('local');
         $this->assertTrue($disk->exists('data/study_plans/42/courses.json'));
@@ -90,7 +97,14 @@ class StudyPlanSyncTest extends TestCase
         $this->sync()
             ->assertOk()
             ->assertJsonPath('data.status', 'success')
-            ->assertJsonPath('data.updated_count', 0);
+            ->assertJsonPath('data.updated_count', 0)
+            ->assertJsonPath('data.result.outcome', 'up_to_date')
+            ->assertJsonPath('data.result.updated', [])
+            ->assertJsonPath('data.result.not_updated', [
+                'รายวิชาในแผน: ไม่ได้ update เนื่องจากข้อมูลเป็นปัจจุบันแล้ว',
+                'โครงสร้างหลักสูตร: ไม่ได้ update เนื่องจากข้อมูลเป็นปัจจุบันแล้ว',
+                'ข้อมูลนิสิต: ไม่ได้ update เนื่องจากแผนการเรียนไม่มีการเปลี่ยนแปลง',
+            ]);
 
         $this->assertFalse($disk->exists("data/enrollments/{$this->firstStudentId}.json"));
         $this->assertStringContainsString('ไม่ต้องอัปเดตข้อมูลนิสิต', Sync::query()->latest('id')->value('error_message'));
@@ -171,7 +185,9 @@ class StudyPlanSyncTest extends TestCase
         $this->sync()
             ->assertOk()
             ->assertJsonPath('data.updated_count', 0)
-            ->assertJsonPath('data.plan_changed', true);
+            ->assertJsonPath('data.plan_changed', true)
+            ->assertJsonPath('data.result.outcome', 'updated')
+            ->assertJsonPath('data.result.not_updated', ['ข้อมูลนิสิต: ไม่ได้ update เนื่องจากไม่มีนิสิตในแผนนี้']);
 
         $this->sync()->assertOk()->assertJsonPath('data.plan_changed', false);
     }
@@ -201,6 +217,7 @@ class StudyPlanSyncTest extends TestCase
     public function test_cmis_failing_on_the_structure_is_reported_as_cmis(): void
     {
         $this->mock(CmisApi::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('getCurriculums')->andThrow(new CmisRequestException('CMIS service request failed with status 502'));
             $mock->shouldReceive('getCurriculumPlans')->andReturn([['id' => self::PLAN_ID, 'name_th' => 'แผน']]);
             $mock->shouldReceive('getCurriculumPlanCourses')->andReturn($this->courses('Programming'));
             $mock->shouldReceive('getCurriculumCategories')
@@ -210,6 +227,15 @@ class StudyPlanSyncTest extends TestCase
         $this->sync()
             ->assertStatus(500)
             ->assertJsonPath('message', 'ดึงข้อมูลแผนการเรียนจาก CMIS ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+
+        // The history still says what was being synced, by id when CMIS
+        // could not name the curriculum either.
+        $this->withToken($this->adminToken())
+            ->getJson('/api/syncs/history?sync_type='.Sync::TYPE_STUDY_PLAN)
+            ->assertOk()
+            ->assertJsonPath('data.items.0.result.outcome', 'failed')
+            ->assertJsonPath('data.items.0.result.notes', ['หลักสูตร: ID 3', 'แผนการเรียน: แผน'])
+            ->assertJsonCount(1, 'data.items.0.result.failed');
     }
 
     public function test_the_message_follows_how_the_students_went(): void
@@ -221,6 +247,8 @@ class StudyPlanSyncTest extends TestCase
         $this->sync()
             ->assertOk()
             ->assertJsonPath('data.status', 'failed')
+            ->assertJsonPath('data.result.outcome', 'failed')
+            ->assertJsonPath('data.result.failed', ['ข้อมูลนิสิต 2 คน (6500000001, 6500000002)'])
             ->assertJsonPath('message', 'ซิงก์ข้อมูลไม่สำเร็จ');
     }
 
@@ -262,6 +290,10 @@ class StudyPlanSyncTest extends TestCase
         $categoryPayloads ??= [['success' => true, 'data' => [['id' => 1, 'code' => 'GE']], 'meta' => []]];
 
         $this->mock(CmisApi::class, function (MockInterface $mock) use ($coursePayloads, $categoryPayloads): void {
+            $mock->shouldReceive('getCurriculums')->andReturn([
+                ['id' => 1, 'code' => 'CUR-OTHER'],
+                ['id' => self::CURRICULUM_ID, 'code' => 'CUR-ENG-2565'],
+            ]);
             $mock->shouldReceive('getCurriculumPlans')
                 ->with(self::CURRICULUM_ID)
                 ->andReturn([['id' => self::PLAN_ID, 'name_th' => 'แผนสหกิจศึกษา']]);

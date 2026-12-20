@@ -7,6 +7,7 @@ use App\Exceptions\StudyPlanSyncException;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StudyPlan\SyncStudyPlanRequest;
+use App\Http\Requests\Sync\ListSyncHistoryRequest;
 use App\Http\Requests\Sync\ListSyncsRequest;
 use App\Http\Responses\SyncResponse;
 use App\Models\Sync;
@@ -24,6 +25,8 @@ class SyncController extends Controller
 {
     /**
      * API: GET /api/syncs
+     *
+     * The latest run of each sync type.
      */
     public function index(ListSyncsRequest $request): JsonResponse
     {
@@ -87,6 +90,40 @@ class SyncController extends Controller
             SyncResponse::collection($items),
             __('success.sync.history_loaded')
         );
+    }
+
+    /**
+     * API: GET /api/syncs/history
+     *
+     * Every run, newest first.
+     */
+    public function history(ListSyncHistoryRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+
+        $runs = Sync::query()
+            ->join('sync_types', 'sync_types.id', '=', 'syncs.sync_type')
+            ->select('syncs.*', 'sync_types.sync_type AS sync_type_name')
+            ->when(
+                isset($validated['sync_type']),
+                fn ($query) => $query->where('syncs.sync_type', $validated['sync_type'])
+            )
+            ->when(
+                isset($validated['status']),
+                fn ($query) => $query->where('syncs.status', $validated['status'])
+            )
+            ->orderByDesc('syncs.id')
+            ->paginate($request->integer('per_page', 20));
+
+        return ApiResponse::success([
+            'items' => SyncResponse::collection($runs->items()),
+            'pagination' => [
+                'current_page' => $runs->currentPage(),
+                'last_page' => $runs->lastPage(),
+                'per_page' => $runs->perPage(),
+                'total' => $runs->total(),
+            ],
+        ], __('success.sync.history_loaded'));
     }
 
     /**

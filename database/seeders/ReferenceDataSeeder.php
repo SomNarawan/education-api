@@ -2,9 +2,9 @@
 
 namespace Database\Seeders;
 
+use Database\Seeders\Concerns\SeedsRows;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
 
 /**
  * Data the app relies on and nobody edits: Thai provinces, districts and
@@ -15,6 +15,8 @@ use RuntimeException;
  */
 class ReferenceDataSeeder extends Seeder
 {
+    use SeedsRows;
+
     public function run(): void
     {
         // Parents before children: districts and subdistricts have foreign keys.
@@ -42,42 +44,5 @@ class ReferenceDataSeeder extends Seeder
         foreach (array_chunk($this->readCsv($table), 500) as $rows) {
             DB::table($table)->upsert($rows, ['id'], $updateColumns);
         }
-    }
-
-    /**
-     * @return list<array<string, string|int>>
-     */
-    private function readCsv(string $table): array
-    {
-        $path = database_path("data/{$table}.csv");
-        $handle = fopen($path, 'r');
-
-        if ($handle === false) {
-            throw new RuntimeException("Cannot read {$path}");
-        }
-
-        $header = fgetcsv($handle, escape: '\\');
-        $rows = [];
-
-        while (($values = fgetcsv($handle, escape: '\\')) !== false) {
-            $row = array_combine($header, $values);
-            $row['id'] = (int) $row['id'];
-            $rows[] = $row;
-        }
-
-        fclose($handle);
-
-        return $rows;
-    }
-
-    private function auditRow(array $row): array
-    {
-        return [
-            ...$row,
-            'created_at' => now(),
-            'created_by' => 'system',
-            'updated_at' => now(),
-            'updated_by' => 'system',
-        ];
     }
 }

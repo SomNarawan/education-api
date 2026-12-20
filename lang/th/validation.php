@@ -93,6 +93,8 @@ return [
         'study_year' => 'ชั้นปี',
         'semester' => 'ภาคการศึกษา',
         'semester_order' => 'ลำดับภาคการศึกษา',
+        'course_code' => 'รหัสรายวิชา',
+        'academic_year' => 'ปีการศึกษา',
         'courses' => 'รายวิชา',
         'courses.*.code' => 'รหัสรายวิชา',
         'courses.*.name' => 'ชื่อรายวิชา',

@@ -19,7 +19,7 @@ class ResetStudentGradesRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'scope' => ['required', 'string', Rule::in(['all', 'semester'])],
+            'scope' => ['required', 'string', Rule::in(['all', 'semester', 'course'])],
             'study_year' => [
                 'required_if:scope,semester',
                 'prohibited_unless:scope,semester',
@@ -27,10 +27,23 @@ class ResetStudentGradesRequest extends FormRequest
                 'min:1',
             ],
             'semester' => [
-                'required_if:scope,semester',
-                'prohibited_unless:scope,semester',
+                'required_if:scope,semester,course',
+                'prohibited_unless:scope,semester,course',
                 'integer',
                 Rule::in(StudySemester::values()),
+            ],
+            'course_code' => [
+                'required_if:scope,course',
+                'prohibited_unless:scope,course',
+                'string',
+                'max:8',
+            ],
+            // C.E., as stored with the grade.
+            'academic_year' => [
+                'required_if:scope,course',
+                'prohibited_unless:scope,course',
+                'integer',
+                'min:1',
             ],
         ];
     }

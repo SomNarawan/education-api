@@ -131,6 +131,11 @@ class SaveStudent
             $statusChanged = array_key_exists('student_status_id', $attributes)
                 && $statusId !== (int) $student->student_status_id;
 
+            // A sub status belongs to one status, so the old one goes with it.
+            if ($statusChanged) {
+                $attributes += ['student_sub_status_id' => null];
+            }
+
             if (! $this->isStudyingStatus($statusId)) {
                 $attributes = $this->clearAcademicStanding($attributes);
             } elseif (

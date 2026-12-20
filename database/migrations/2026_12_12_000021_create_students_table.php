@@ -22,6 +22,7 @@ return new class extends TableMigration
         $table->string('teacher_id', 50)->nullable();
         $table->string('teacher_full_name', 255)->nullable();
         $table->integer('student_status_id');
+        $table->integer('student_sub_status_id')->nullable();
         $table->integer('admission_channel_id');
         $table->integer('high_school_id')->nullable();
         $table->integer('curriculum_id');
@@ -52,6 +53,7 @@ return new class extends TableMigration
         $table->index('admission_channel_id', 'idx_students_admission_channel_id');
         $table->index('high_school_id', 'idx_students_high_school_id');
         $table->index('student_status_id', 'idx_students_student_status_id');
+        $table->index('student_sub_status_id', 'idx_students_student_sub_status_id');
         $table->index('title_id', 'idx_students_title_id');
         $table->index('study_plan_id', 'idx_students_study_plan_id');
         $table->index('teacher_id', 'idx_students_teacher_id');
@@ -63,6 +65,7 @@ return new class extends TableMigration
         $table->foreign('guardian_title_id', 'fk_students_guardian_title_titles')->references('id')->on('titles');
         $table->foreign('high_school_id', 'fk_students_high_school_high_schools')->references('id')->on('high_schools');
         $table->foreign('student_status_id', 'fk_students_student_status_student_statuses')->references('id')->on('student_statuses');
+        $table->foreign('student_sub_status_id', 'fk_students_student_sub_status_student_sub_statuses')->references('id')->on('student_sub_statuses');
         $table->foreign('system_department_id', 'fk_students_system_department_system_departments')->references('id')->on('system_departments');
         $table->foreign('title_id', 'fk_students_title_titles')->references('id')->on('titles');
     }

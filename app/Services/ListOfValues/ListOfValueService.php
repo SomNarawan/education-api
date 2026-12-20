@@ -15,6 +15,7 @@ use App\Models\Province;
 use App\Models\Relationship;
 use App\Models\Student;
 use App\Models\StudentStatus;
+use App\Models\StudentSubStatus;
 use App\Models\Subdistrict;
 use App\Models\SystemDepartment;
 use App\Models\SystemFaculty;
@@ -53,7 +54,7 @@ class ListOfValueService
                 $includeIds,
             ),
             ListOfValueType::StudentStatuses => $this->options(
-                StudentStatus::query()->where('status', Status::ACTIVE),
+                StudentStatus::query(),
                 'status_name',
                 null,
                 $includeIds,
@@ -126,10 +127,26 @@ class ListOfValueService
             'curriculums' => $this->get(ListOfValueType::Curriculums),
             'system_departments' => $this->get(ListOfValueType::SystemDepartments),
             'student_statuses' => $this->get(ListOfValueType::StudentStatuses),
+            'student_sub_statuses' => $this->studentSubStatusOptions(),
             'admission_channels' => $this->get(ListOfValueType::AdmissionChannels),
             'high_schools' => $this->get(ListOfValueType::HighSchools),
             'guardian_relationships' => $this->get(ListOfValueType::Relationships),
         ];
+    }
+
+    public function studentSubStatusOptions(): Collection
+    {
+        return StudentSubStatus::query()
+            ->where('status', Status::ACTIVE)
+            ->orderBy('sub_status_name')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (StudentSubStatus $item): array => [
+                'id' => (int) $item->getKey(),
+                'name_th' => $item->sub_status_name,
+                'name_en' => null,
+                'student_status_id' => $item->student_status_id,
+            ]);
     }
 
     private function studentOptions(): Collection

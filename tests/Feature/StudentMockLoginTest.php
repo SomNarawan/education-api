@@ -51,7 +51,7 @@ class StudentMockLoginTest extends TestCase
         $this->withToken($token)->postJson('/api/students/import')->assertForbidden();
         $this->withToken($token)->postJson('/api/students')->assertForbidden();
         $this->withToken($token)->deleteJson('/api/students/1')->assertForbidden();
-        $this->withToken($token)->getJson('/api/students/studying')->assertForbidden();
+        $this->withToken($token)->getJson('/api/students/by-advisor')->assertForbidden();
         $this->withToken($token)->patchJson('/api/students/advisor')->assertForbidden();
     }
 

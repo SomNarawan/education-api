@@ -26,16 +26,17 @@ class FormRequestValidationTest extends TestCase
     {
         $statusUpdates = [];
 
-        foreach (['titles', 'admission-channels', 'high-schools', 'relationships', 'student-statuses', 'note-types'] as $resource) {
+        foreach (['titles', 'admission-channels', 'high-schools', 'relationships', 'student-sub-statuses', 'note-types'] as $resource) {
             $statusUpdates["{$resource} status"] = ['PATCH', "/api/{$resource}/1/status", ['status' => 'unknown'], 'status'];
         }
 
         return $statusUpdates + [
             'import history type' => ['GET', '/api/imports', [], 'type'],
             'sync status' => ['GET', '/api/syncs?status=unknown', [], 'status'],
+            'sync history page size' => ['GET', '/api/syncs/history?per_page=101', [], 'per_page'],
             'curriculum categories plan' => ['GET', '/api/curriculum-categories', [], 'study_plan_id'],
             'advisor summary teacher' => ['GET', '/api/students/advisor-summary?teacher_id='.str_repeat('x', 51), [], 'teacher_id'],
-            'students without advisor plan' => ['GET', '/api/students/studying/without-advisor', [], 'study_plan_id'],
+            'students without advisor plan' => ['GET', '/api/students/without-advisor', [], 'study_plan_id'],
         ];
     }
 

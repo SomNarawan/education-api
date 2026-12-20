@@ -16,8 +16,9 @@ use OpenApi\Spec as OA;
 #[OA\Schema(component: 'RelationshipWriteRequest', type: OA\Type::Object, required: ['relationship_name'], properties: [
     new OA\Property(property: 'relationship_name', schema: new OA\Schema(type: OA\Type::String, maxLength: 50)),
 ])]
-#[OA\Schema(component: 'StudentStatusWriteRequest', type: OA\Type::Object, required: ['status_name'], properties: [
-    new OA\Property(property: 'status_name', schema: new OA\Schema(type: OA\Type::String, maxLength: 50)),
+#[OA\Schema(component: 'StudentSubStatusWriteRequest', type: OA\Type::Object, required: ['sub_status_name'], properties: [
+    new OA\Property(property: 'student_status_id', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
+    new OA\Property(property: 'sub_status_name', schema: new OA\Schema(type: OA\Type::String, maxLength: 50)),
 ])]
 #[OA\Schema(component: 'NoteTypeWriteRequest', type: OA\Type::Object, required: ['note'], properties: [
     new OA\Property(property: 'note', schema: new OA\Schema(type: OA\Type::String, maxLength: 255)),

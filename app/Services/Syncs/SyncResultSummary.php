@@ -4,10 +4,14 @@ namespace App\Services\Syncs;
 
 use App\Constants\Status;
 
+/**
+ * Writes the lines a run is stored with. SyncResultDetails reads them back, so
+ * a change to their wording must keep the old wording readable there.
+ */
 class SyncResultSummary
 {
     private const SYSTEM_SKIP_REASON_LABELS = [
-        'unchanged' => 'ข้อมูลเป็นปัจจุบันแล้ว',
+        'unchanged' => SyncResultDetails::UP_TO_DATE_LABEL,
         'invalid_source_data' => 'ข้อมูลจากระบบต้นทางไม่ครบหรือไม่ถูกต้อง',
         'duplicate_source_id' => 'พบรหัสซ้ำจากระบบต้นทาง',
         'faculty_not_found' => 'ไม่พบคณะที่ใช้งานอยู่สำหรับภาควิชา',
@@ -67,7 +71,7 @@ class SyncResultSummary
             $this->yearMessage('เพิ่ม', $yearsByStatus['inserted']),
             $this->yearMessage('อัปเดต', $yearsByStatus['updated']),
             $this->yearMessage(
-                'ข้าม (ข้อมูลเป็นปัจจุบันแล้ว)',
+                'ข้าม ('.SyncResultDetails::UP_TO_DATE_LABEL.')',
                 $yearsByStatus['skipped']
             ),
             $this->yearMessage(

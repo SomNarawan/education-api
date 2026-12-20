@@ -11,8 +11,6 @@ return new class extends TableMigration
     {
         $table->integer('id', true);
         $table->string('status_name', 50);
-        $table->enum('status', ['active', 'inactive'])->default('active');
-        $this->auditColumns($table);
         $table->unique('status_name', 'uk_student_statuses_status_name');
     }
 };

@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\StudentGradeController;
 use App\Http\Controllers\Api\StudentImportController;
 use App\Http\Controllers\Api\StudentJsonDataController;
 use App\Http\Controllers\Api\StudentStatusController;
+use App\Http\Controllers\Api\StudentSubStatusController;
 use App\Http\Controllers\Api\SyncController;
 use App\Http\Controllers\Api\SystemDepartmentController;
 use App\Http\Controllers\Api\SystemFacultyController;
@@ -91,7 +92,7 @@ $masterDataRoutes = [
     'admission-channels' => AdmissionChannelController::class,
     'high-schools' => HighSchoolController::class,
     'relationships' => RelationshipController::class,
-    'student-statuses' => StudentStatusController::class,
+    'student-sub-statuses' => StudentSubStatusController::class,
     'note-types' => NoteTypeController::class,
 ];
 
@@ -108,6 +109,11 @@ foreach ($masterDataRoutes as $prefix => $controller) {
         });
     });
 }
+
+// Read only: the code relies on the main statuses, so admins manage what is
+// under them (student-sub-statuses) instead.
+Route::get('/student-statuses', [StudentStatusController::class, 'index']);
+Route::get('/student-statuses/{id}', [StudentStatusController::class, 'show'])->whereNumber('id');
 
 Route::get('/curriculum-categories', [CurriculumCategoryController::class, 'index']);
 
@@ -146,11 +152,13 @@ Route::prefix('students')->group(function (): void {
 
     Route::middleware('role:admin')->group(function (): void {
         Route::get('/create-form-options', [ListOfValueController::class, 'studentCreateForm']);
-        Route::get('/studying', [StudentController::class, 'studying']);
-        Route::get('/studying/without-advisor', [StudentController::class, 'studyingWithoutAdvisor']);
+        Route::get('/by-advisor', [StudentController::class, 'byAdvisor']);
+        Route::get('/without-advisor', [StudentController::class, 'withoutAdvisor']);
         Route::patch('/advisor', [StudentController::class, 'updateAdvisor']);
         Route::get('/import/template', [StudentImportController::class, 'downloadTemplate']);
         Route::post('/import', StudentImportController::class);
+        Route::get('/{id}/grades', [StudentGradeController::class, 'index'])
+            ->whereNumber('id');
         Route::delete('/{id}/grades', [StudentGradeController::class, 'reset'])
             ->whereNumber('id');
         Route::post('/', [StudentController::class, 'store']);
@@ -168,6 +176,7 @@ Route::middleware('role:admin,teacher')->group(function (): void {
 
 Route::middleware('role:admin')->group(function (): void {
     Route::get('/syncs', [SyncController::class, 'index']);
+    Route::get('/syncs/history', [SyncController::class, 'history']);
 
     Route::prefix('student-academic-period-sync')->group(function (): void {
         Route::get('/preview', [StudentAcademicPeriodSyncController::class, 'preview']);

@@ -57,9 +57,15 @@ use OpenApi\Spec as OA;
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/grade-calculations/latest', operationId: 'getLatestGradeCalculation', summary: 'Get the latest grade calculation', tags: ['Grade Calculations'], parameters: [new OA\Parameter\Query(name: 'student_id', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1))], errors: [401, 403, 404, 422])]
 #[ApiOperation(method: OA\HttpMethod::Post, path: '/api/grade-calculations', operationId: 'createGradeCalculation', summary: 'Calculate and save grades', tags: ['Grade Calculations'], requestSchema: 'GradeCalculationRequest', success: 201, errors: [401, 422])]
 
-#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/syncs', operationId: 'listSyncs', summary: 'List synchronization history', tags: ['Synchronization'], parameters: [
+#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/syncs', operationId: 'listSyncs', summary: 'List the latest run of each synchronization type', tags: ['Synchronization'], parameters: [
     new OA\Parameter\Query(name: 'sync_type', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
     new OA\Parameter\Query(name: 'status', schema: new OA\Schema(type: OA\Type::String)),
+], errors: [401, 403, 422])]
+#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/syncs/history', operationId: 'listSyncHistory', summary: 'List every synchronization run, newest first', tags: ['Synchronization'], parameters: [
+    new OA\Parameter\Query(name: 'sync_type', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
+    new OA\Parameter\Query(name: 'status', schema: new OA\Schema(type: OA\Type::String)),
+    new OA\Parameter\Query(name: 'page', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1, default: 1)),
+    new OA\Parameter\Query(name: 'per_page', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1, maximum: 100)),
 ], errors: [401, 403, 422])]
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/student-academic-period-sync/preview', operationId: 'previewAcademicPeriodSync', summary: 'Preview student academic-period changes', tags: ['Synchronization'], parameters: [new OA\Parameter\Query(name: 'reference_date', schema: new OA\Schema(type: OA\Type::String, format: OA\Format::Date))], errors: [401, 403, 422])]
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/student-academic-period-sync/history', operationId: 'listAcademicPeriodSyncHistory', summary: 'List student academic-period sync history', tags: ['Synchronization'], errors: [401, 403])]

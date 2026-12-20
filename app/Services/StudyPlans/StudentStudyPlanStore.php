@@ -4,6 +4,7 @@ namespace App\Services\StudyPlans;
 
 use App\Contracts\CmisApi;
 use App\Exceptions\StudyPlanSyncException;
+use App\Exceptions\StudyPlanUnavailableException;
 use App\Services\Storage\LocalJsonFileStore;
 use Closure;
 use Illuminate\Support\Facades\Cache;
@@ -64,14 +65,43 @@ class StudentStudyPlanStore
         return $ids;
     }
 
-    public function courses(int $studyPlanId, bool $refresh = false): array
+    public function courses(int $studyPlanId): array
     {
-        return $this->remember($studyPlanId, 'courses', $refresh, fn () => $this->fetchCourses($studyPlanId));
+        return $this->remember($studyPlanId, 'courses', fn () => $this->fetchCourses($studyPlanId));
+    }
+
+    /**
+     * The plan's courses as CMIS has them now, or the stored ones while CMIS
+     * fails or returns an empty plan.
+     *
+     * @throws StudyPlanUnavailableException when neither can be read
+     */
+    public function latestCourses(int $studyPlanId): array
+    {
+        return $this->withLock($studyPlanId, function (string $directory) use ($studyPlanId): array {
+            $path = "{$directory}/courses.json";
+
+            try {
+                $courses = $this->fetchNonEmptyCourses($studyPlanId);
+            } catch (RuntimeException $exception) {
+                report($exception);
+
+                return $this->jsonFiles->read($path)
+                    ?? throw new StudyPlanUnavailableException(
+                        __('errors.student.study_plan_unavailable'),
+                        previous: $exception,
+                    );
+            }
+
+            $this->jsonFiles->write($path, $courses);
+
+            return $courses;
+        });
     }
 
     public function categories(int $studyPlanId): array
     {
-        return $this->remember($studyPlanId, 'categories', false, fn () => $this->cmisApi->getCurriculumCategories($studyPlanId));
+        return $this->remember($studyPlanId, 'categories', fn () => $this->cmisApi->getCurriculumCategories($studyPlanId));
     }
 
     public function refreshForGradeImport(int $studyPlanId): array
@@ -101,13 +131,7 @@ class StudentStudyPlanStore
     public function syncFromCmis(int $studyPlanId): array
     {
         return $this->withLock($studyPlanId, function (string $directory) use ($studyPlanId): array {
-            $courses = $this->fetchCourses($studyPlanId);
-
-            // A plan with no courses is CMIS mid-edit or failing: storing it
-            // would wipe the remaining courses of every student on the plan.
-            if ($this->studyPlanPayload->coursesAndTotalCredits($courses, $studyPlanId)[0] === []) {
-                throw new StudyPlanSyncException(__('errors.sync.study_plan_empty'));
-            }
+            $courses = $this->fetchNonEmptyCourses($studyPlanId);
 
             try {
                 $categories = $this->cmisApi->getCurriculumCategories($studyPlanId);
@@ -135,11 +159,11 @@ class StudentStudyPlanStore
             : null;
     }
 
-    private function remember(int $studyPlanId, string $section, bool $refresh, Closure $load): array
+    private function remember(int $studyPlanId, string $section, Closure $load): array
     {
-        return $this->withLock($studyPlanId, function (string $directory) use ($section, $refresh, $load): array {
+        return $this->withLock($studyPlanId, function (string $directory) use ($section, $load): array {
             $path = "{$directory}/{$section}.json";
-            $cached = $refresh ? null : $this->jsonFiles->read($path);
+            $cached = $this->jsonFiles->read($path);
             if ($cached !== null) {
                 return $cached;
             }
@@ -170,6 +194,21 @@ class StudentStudyPlanStore
         $this->studyPlanPayload->coursesAndTotalCredits($payload, $studyPlanId);
 
         return $payload;
+    }
+
+    /**
+     * A plan with no courses is CMIS mid-edit or failing: storing it would
+     * wipe the remaining courses of every student on the plan.
+     */
+    private function fetchNonEmptyCourses(int $studyPlanId): array
+    {
+        $courses = $this->fetchCourses($studyPlanId);
+
+        if ($this->studyPlanPayload->coursesAndTotalCredits($courses, $studyPlanId)[0] === []) {
+            throw new StudyPlanSyncException(__('errors.sync.study_plan_empty'));
+        }
+
+        return $courses;
     }
 
     private function withLock(int $studyPlanId, Closure $callback): mixed

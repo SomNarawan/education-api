@@ -24,9 +24,7 @@ class StudentQueryService
             ->when($scope !== null, fn (Builder $query) => $scope($query))
             ->when(
                 isset($filters['teacher_id']),
-                fn (Builder $query) => $query
-                    ->where('teacher_id', $filters['teacher_id'])
-                    ->studying()
+                fn (Builder $query) => $query->where('teacher_id', $filters['teacher_id'])
             )
             ->when(
                 isset($filters['department_id']),
@@ -87,6 +85,7 @@ class StudentQueryService
         return Student::query()->with([
             'title',
             'studentStatus',
+            'studentSubStatus',
             'admissionChannel',
             'highSchool.subdistrict.district.province',
             'systemDepartment.systemFaculty',
