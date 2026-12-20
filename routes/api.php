@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AdmissionChannelController;
 use App\Http\Controllers\Api\AdvisorSummaryController;
 use App\Http\Controllers\Api\CurriculumCategoryController;
 use App\Http\Controllers\Api\DataImportController;
+use App\Http\Controllers\Api\DwExportController;
 use App\Http\Controllers\Api\GradeCalculationController;
 use App\Http\Controllers\Api\GradeImportController;
 use App\Http\Controllers\Api\HealthController;
@@ -27,6 +28,7 @@ use App\Http\Controllers\Api\SystemDepartmentController;
 use App\Http\Controllers\Api\SystemFacultyController;
 use App\Http\Controllers\Api\TitleController;
 use App\Http\Controllers\MockLoginController;
+use App\Http\Middleware\AuthenticateDwApiKey;
 use App\Http\Middleware\AuthenticateJwt;
 use App\Http\Middleware\AuthenticatePortalMainApiKey;
 use Illuminate\Support\Facades\Route;
@@ -58,6 +60,26 @@ Route::prefix('portal-main-student')
         Route::post('/get-user-data-list-by-nontri', [PortalMainStudentController::class, 'getUserDataListByNontri']);
         Route::get('/search-nontri-by-any', [PortalMainStudentController::class, 'searchNontriByAny']);
         Route::get('/search-nontri', [PortalMainStudentController::class, 'searchNontri']);
+    });
+
+Route::prefix('dw/v1')
+    ->withoutMiddleware(AuthenticateJwt::class)
+    ->middleware(AuthenticateDwApiKey::class)
+    ->group(function (): void {
+        Route::get('/sync-metadata', [DwExportController::class, 'syncMetadata']);
+        Route::get('/departments', [DwExportController::class, 'departments']);
+        Route::get('/curriculums', [DwExportController::class, 'curriculums']);
+        Route::get('/academic-terms', [DwExportController::class, 'academicTerms']);
+        Route::get('/schools', [DwExportController::class, 'schools']);
+        Route::get('/admission-channels', [DwExportController::class, 'admissionChannels']);
+        Route::get('/advisors', [DwExportController::class, 'advisors']);
+        Route::get('/subjects', [DwExportController::class, 'subjects']);
+        Route::get('/plan-slots', [DwExportController::class, 'planSlots']);
+        Route::get('/grades', [DwExportController::class, 'grades']);
+        Route::get('/students', [DwExportController::class, 'students']);
+        Route::get('/student-courses', [DwExportController::class, 'studentCourses']);
+        Route::get('/student-term-snapshots', [DwExportController::class, 'studentTermSnapshots']);
+        Route::get('/student-plan-fulfillments', [DwExportController::class, 'studentPlanFulfillments']);
     });
 
 Route::get('/me', [MeController::class, 'show']);

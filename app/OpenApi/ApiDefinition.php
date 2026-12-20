@@ -24,5 +24,11 @@ use OpenApi\Spec as OA;
     name: 'X-API-KEY',
     in: OA\SchemeIn::Header,
 )]
+#[OA\Security\Scheme\ApiKey(
+    component: 'dwApiKey',
+    name: 'X-API-KEY',
+    in: OA\SchemeIn::Header,
+)]
 #[OA\Tag(name: 'Health', description: 'Service health and dependency checks')]
+#[OA\Tag(name: 'Data Warehouse', description: 'Read-only server-to-server export endpoints for DW ETL pipelines')]
 final class ApiDefinition {}
