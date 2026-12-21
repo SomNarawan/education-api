@@ -147,7 +147,7 @@ final class PlanSlots
                     return $attempt;
                 }
 
-                $message = "ไม่พบรายวิชา {$courseCode} ในระบบ กรุณาเพิ่มรายวิชานี้ก่อน";
+                $message = __('errors.import.grade_course_not_found', ['course' => $courseCode]);
 
                 throw isset($attempt['_source_row'])
                     ? new GradeImportRowException((int) $attempt['_source_row'], $message)

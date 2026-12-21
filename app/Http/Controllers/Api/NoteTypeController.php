@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Requests\MasterData\NoteTypeWriteRequest;
 use App\Models\NoteType;
 
 class NoteTypeController extends MasterDataController
@@ -10,5 +11,5 @@ class NoteTypeController extends MasterDataController
 
     protected string $nameField = 'note';
 
-    protected int $nameMaxLength = 255;
+    protected string $writeRequestClass = NoteTypeWriteRequest::class;
 }

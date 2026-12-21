@@ -18,9 +18,11 @@ change the code.
 - Answer with `ApiResponse::success()` and `ApiResponse::error()`. The
   `/api/portal-main-student/*` endpoints are the exception and keep Laravel's
   own error shape.
-- Take user-facing messages from `lang/th/success.php`, `errors.php` and
-  `validation.php`. Give a new request field a Thai name under `attributes` in
-  `validation.php`.
+- Take user-facing messages from `lang/th/success.php`, `errors.php`,
+  `student_import.php` and `validation.php`. Give a new request field a Thai
+  name under `attributes` in `validation.php`.
+- Never store or return a raw exception message. Pass the exception through
+  `UserMessage` (`app/Helpers/UserMessage.php`) and log the original.
 - Enforce roles with the `role:` middleware in `routes/api.php`. For student
   data a teacher or student may see, also check `StudentAccess`.
 - Per-student JSON files are named by `students.id`. Get their paths from

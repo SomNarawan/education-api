@@ -2,19 +2,21 @@
 
 namespace App\Services\External;
 
-use Exception;
+use App\Helpers\UserMessage;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use RuntimeException;
 
 class PersonnelApiService
 {
     public function getDepartments(): array
     {
-        return $this->get('all_department', 'departments');
+        return $this->get('all_department');
     }
 
     public function getFaculties(): array
     {
-        return $this->get('all_faculty', 'faculties');
+        return $this->get('all_faculty');
     }
 
     /**
@@ -24,7 +26,7 @@ class PersonnelApiService
      */
     public function getUsers(?int $timeout = null): array
     {
-        return collect($this->get('all_user', 'users', $timeout))
+        return collect($this->get('all_user', $timeout))
             ->map(function (mixed $user): ?array {
                 $nontriId = is_array($user) && is_scalar($user['nontri_id'] ?? null) ? trim((string) $user['nontri_id']) : '';
                 $fullName = is_array($user) && is_scalar($user['full_name'] ?? null) ? trim((string) $user['full_name']) : '';
@@ -46,23 +48,25 @@ class PersonnelApiService
             ->all();
     }
 
-    private function get(string $endpointKey, string $resource, ?int $timeout = null): array
+    private function get(string $endpointKey, ?int $timeout = null): array
     {
         $url = $this->getApiUrl(config("services.personnel_api.endpoints.{$endpointKey}"));
 
-        $response = Http::withOptions([
-            'verify' => (bool) config('services.office_ku.verify_ssl', true),
-        ])
-            ->timeout(max(
-                1,
-                $timeout ?? (int) config('services.office_ku.timeout', 30)
-            ))
-            ->get($url);
+        try {
+            $response = Http::withOptions([
+                'verify' => (bool) config('services.office_ku.verify_ssl', true),
+            ])
+                ->timeout(max(
+                    1,
+                    $timeout ?? (int) config('services.office_ku.timeout', 30)
+                ))
+                ->get($url);
+        } catch (ConnectionException $exception) {
+            throw new RuntimeException(UserMessage::external('personnel', 'unreachable'), previous: $exception);
+        }
 
         if (! $response->successful()) {
-            throw new Exception(
-                "Cannot sync {$resource} from external API. Status: {$response->status()}"
-            );
+            throw new RuntimeException(UserMessage::external('personnel', 'request_failed', $response->status()));
         }
 
         $data = $response->json();
@@ -77,7 +81,7 @@ class PersonnelApiService
 
         if (! is_string($baseUrl) || ! is_string($basePath) || ! is_string($endpoint)
             || $baseUrl === '' || $basePath === '' || $endpoint === '') {
-            throw new Exception('Personnel API config is missing');
+            throw new RuntimeException(UserMessage::external('personnel', 'not_configured'));
         }
 
         return implode('/', [

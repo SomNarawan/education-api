@@ -58,13 +58,13 @@ class StudentImportReferences
         $matches = array_values($lookup[$key] ?? []);
 
         if ($matches === []) {
-            $errors[$field] = "ไม่พบอาจารย์ที่ปรึกษา \"{$value}\" ในหลักสูตรที่เลือก";
+            $errors[$field] = __('student_import.advisor_not_found', ['value' => $value]);
 
             return [null, null];
         }
 
         if (count($matches) > 1) {
-            $errors[$field] = "พบอาจารย์ที่ปรึกษาชื่อ \"{$value}\" มากกว่าหนึ่งคน กรุณาระบุรหัสบัญชีผู้ใช้ในไฟล์แทนชื่อ";
+            $errors[$field] = __('student_import.advisor_ambiguous', ['value' => $value]);
 
             return [null, null];
         }
@@ -78,16 +78,16 @@ class StudentImportReferences
     public function resolveId(
         string $value,
         array $lookup,
-        string $label,
         bool $required,
         array &$errors,
         string $field,
     ): ?int {
         $key = $this->normalizedKey($value);
+        $label = __("student_import.references.{$field}");
 
         if ($key === '') {
             if ($required) {
-                $errors[$field] = "{$label} จำเป็นต้องระบุ";
+                $errors[$field] = __('student_import.reference_required', ['label' => $label]);
             }
 
             return null;

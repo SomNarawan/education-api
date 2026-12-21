@@ -3,6 +3,7 @@
 namespace App\Services\Grades;
 
 use App\Constants\StudySemester;
+use App\Exceptions\GradeImportRowException;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Shuchkin\SimpleXLSX;
@@ -77,7 +78,7 @@ class GradeImportFileReader
         $extension = strtolower(pathinfo($absolutePath, PATHINFO_EXTENSION));
 
         if ($extension !== 'xlsx') {
-            throw new RuntimeException('รองรับเฉพาะไฟล์ .xlsx');
+            throw new RuntimeException(__('errors.import.file_not_xlsx'));
         }
 
         return $this->normalizeRows($this->readXlsx($absolutePath));
@@ -154,7 +155,7 @@ class GradeImportFileReader
         }
 
         if ($result === [] && $failedRows === []) {
-            throw new RuntimeException('ไม่พบข้อมูลผลการเรียนในไฟล์');
+            throw new RuntimeException(__('errors.import.grade_rows_missing'));
         }
 
         return [
@@ -185,9 +186,7 @@ class GradeImportFileReader
             }
         }
 
-        throw new RuntimeException(
-            'ไม่พบ header ที่จำเป็น: รหัสนิสิต, รหัสวิชา, ประเภท, เกรด, ปี, เทอม',
-        );
+        throw new RuntimeException(__('errors.import.grade_header_missing'));
     }
 
     private function normalizeRow(array $row, array $columns, int $rowNumber): array
@@ -201,19 +200,19 @@ class GradeImportFileReader
         $academicYear = filter_var($value('academic_year'), FILTER_VALIDATE_INT);
 
         if ($studentCode === '' || strlen($studentCode) > 10) {
-            throw new RuntimeException("แถว {$rowNumber}: รหัสนิสิตไม่ถูกต้อง");
+            throw new GradeImportRowException($rowNumber, __('errors.import.grade_student_code_invalid'));
         }
 
         if ($courseCode === '' || strlen($courseCode) > 8) {
-            throw new RuntimeException("แถว {$rowNumber}: รหัสวิชาไม่ถูกต้อง");
+            throw new GradeImportRowException($rowNumber, __('errors.import.grade_course_code_invalid'));
         }
 
         if (! in_array($grade, self::gradeLetters(), true)) {
-            throw new RuntimeException("แถว {$rowNumber}: เกรด {$grade} ไม่รองรับ");
+            throw new GradeImportRowException($rowNumber, __('errors.import.grade_letter_unsupported', ['grade' => $grade]));
         }
 
         if ($academicYear === false) {
-            throw new RuntimeException("แถว {$rowNumber}: ปีการศึกษาไม่ถูกต้อง");
+            throw new GradeImportRowException($rowNumber, __('errors.import.grade_academic_year_invalid'));
         }
 
         [$semesterOrder, $semesterName] = $this->semester($value('semester'), $rowNumber);
@@ -247,7 +246,7 @@ class GradeImportFileReader
         $semester = StudySemester::fromInput($value);
 
         if ($semester === null) {
-            throw new RuntimeException("แถว {$rowNumber}: ภาคการศึกษาไม่ถูกต้อง");
+            throw new GradeImportRowException($rowNumber, __('errors.import.grade_semester_invalid'));
         }
 
         return [$semester, StudySemester::nameTh($semester)];
@@ -267,7 +266,7 @@ class GradeImportFileReader
             return $year + 1957;
         }
 
-        throw new RuntimeException("แถว {$rowNumber}: ปีการศึกษาไม่ถูกต้อง");
+        throw new GradeImportRowException($rowNumber, __('errors.import.grade_academic_year_invalid'));
     }
 
     /**
@@ -279,10 +278,11 @@ class GradeImportFileReader
         return match (strtoupper(trim($value))) {
             'C', 'CREDIT' => 'credit',
             'A', 'AUDIT' => 'audit',
-            default => throw new RuntimeException(
+            default => throw new GradeImportRowException(
+                $rowNumber,
                 $value === ''
-                    ? "แถว {$rowNumber}: กรุณาระบุประเภท (C หรือ A)"
-                    : "แถว {$rowNumber}: ประเภท {$value} ไม่รองรับ ใช้ C (นับหน่วยกิต) หรือ A (Audit)",
+                    ? __('errors.import.grade_registration_type_required')
+                    : __('errors.import.grade_registration_type_unsupported', ['type' => $value]),
             ),
         };
     }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Auth\AuthContext;
 use App\Constants\Status;
 use App\Helpers\ApiResponse;
+use App\Helpers\UserMessage;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Grade\ImportGradesRequest;
 use App\Http\Responses\DataImportResponse;
@@ -68,7 +69,7 @@ class GradeImportController extends Controller
         } catch (Throwable $exception) {
             $import->update([
                 'status' => Status::FAILED,
-                'error_message' => mb_substr($exception->getMessage(), 0, 1000),
+                'error_message' => mb_substr(UserMessage::from($exception, __('errors.import.grade_job_failed')), 0, 1000),
                 'completed_at' => now(),
             ]);
 

@@ -2,6 +2,8 @@
 
 namespace App\Services\AcademicCalendars;
 
+use App\Helpers\UserMessage;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use UnexpectedValueException;
@@ -10,22 +12,26 @@ class AcademicCalendarProviderService
 {
     public function getAcademicCalendar(int $academicYear): array
     {
-        $response = Http::withOptions([
-            'verify' => (bool) config('services.office_ku.verify_ssl', true),
-        ])
-            ->acceptJson()
-            ->timeout(max(
-                1,
-                (int) config('services.office_ku.timeout', 30)
-            ))
-            ->get($this->url(), [
-                'academicYear' => $academicYear,
-            ]);
+        $url = $this->url();
+
+        try {
+            $response = Http::withOptions([
+                'verify' => (bool) config('services.office_ku.verify_ssl', true),
+            ])
+                ->acceptJson()
+                ->timeout(max(
+                    1,
+                    (int) config('services.office_ku.timeout', 30)
+                ))
+                ->get($url, [
+                    'academicYear' => $academicYear,
+                ]);
+        } catch (ConnectionException $exception) {
+            throw new RuntimeException(UserMessage::external('academic_calendar', 'unreachable'), previous: $exception);
+        }
 
         if (! $response->successful()) {
-            throw new RuntimeException(
-                "Cannot sync academic calendar for {$academicYear}. Provider status: {$response->status()}"
-            );
+            throw new RuntimeException(UserMessage::external('academic_calendar', 'request_failed', $response->status()));
         }
 
         $data = $response->json('data');
@@ -36,15 +42,14 @@ class AcademicCalendarProviderService
             ! isset($data['terms']) ||
             ! is_array($data['terms'])
         ) {
-            throw new UnexpectedValueException(
-                "Academic calendar provider returned an invalid payload for {$academicYear}."
-            );
+            throw new UnexpectedValueException(UserMessage::external('academic_calendar', 'invalid_response'));
         }
 
         if ((int) $data['academicYear'] !== $academicYear) {
-            throw new UnexpectedValueException(
-                "Academic calendar provider returned year {$data['academicYear']} instead of {$academicYear}."
-            );
+            throw new UnexpectedValueException(__('errors.sync.calendar_year_mismatch', [
+                'returned' => (int) $data['academicYear'] + 543,
+                'requested' => $academicYear + 543,
+            ]));
         }
 
         return [
@@ -71,7 +76,7 @@ class AcademicCalendarProviderService
             $baseUrl === '' ||
             $endpoint === ''
         ) {
-            throw new RuntimeException('Academic calendar provider config is missing.');
+            throw new RuntimeException(UserMessage::external('academic_calendar', 'not_configured'));
         }
 
         return rtrim($baseUrl, '/').'/'.ltrim($endpoint, '/');

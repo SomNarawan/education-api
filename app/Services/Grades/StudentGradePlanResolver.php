@@ -18,11 +18,11 @@ class StudentGradePlanResolver
     public function resolve(?Student $student, int $curriculumId, bool $forGradeImport = false): array
     {
         if ($student === null) {
-            throw new RuntimeException('ไม่พบข้อมูลนิสิตในระบบ');
+            throw new RuntimeException(__('errors.student.not_in_system'));
         }
 
         if ((int) $student->curriculum_id !== $curriculumId) {
-            throw new RuntimeException('นิสิตไม่ได้อยู่ในหลักสูตรที่เลือก');
+            throw new RuntimeException(__('errors.student.not_in_selected_curriculum'));
         }
 
         $studyPlanId = (int) $student->study_plan_id;

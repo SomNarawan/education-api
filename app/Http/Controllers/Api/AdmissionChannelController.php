@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Requests\MasterData\AdmissionChannelWriteRequest;
 use App\Models\AdmissionChannel;
 
 class AdmissionChannelController extends MasterDataController
@@ -10,5 +11,5 @@ class AdmissionChannelController extends MasterDataController
 
     protected string $nameField = 'channel_name';
 
-    protected int $nameMaxLength = 100;
+    protected string $writeRequestClass = AdmissionChannelWriteRequest::class;
 }

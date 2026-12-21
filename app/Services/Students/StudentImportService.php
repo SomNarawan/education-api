@@ -4,6 +4,7 @@ namespace App\Services\Students;
 
 use App\Actions\Students\SaveStudent;
 use App\Constants\Status;
+use App\Helpers\UserMessage;
 use App\Models\DataImport;
 use App\Models\ImportType;
 use App\Models\Student;
@@ -419,7 +420,7 @@ class StudentImportService
     {
         $messages = $exception instanceof ValidationException
             ? $exception->validator->errors()->all()
-            : [$exception->getMessage()];
+            : [UserMessage::from($exception, __('errors.import.student_failed'))];
         $message = implode('; ', array_values(array_unique(array_filter($messages))));
 
         return mb_substr($message !== '' ? $message : __('errors.import.student_failed'), 0, 10000);

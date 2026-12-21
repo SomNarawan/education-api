@@ -18,14 +18,14 @@ class ImportGradesRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'file.required' => 'กรุณาแนบไฟล์ผลการเรียน',
-            'file.file' => 'ไฟล์ที่แนบไม่ถูกต้อง',
-            'file.extensions' => 'รองรับเฉพาะไฟล์ .xlsx',
-            'file.max' => 'ไฟล์ต้องมีขนาดไม่เกิน 20 MB',
-            'curriculum_id.required' => 'กรุณาเลือกหลักสูตร',
-            'curriculum_id.integer' => 'หลักสูตรไม่ถูกต้อง',
-            'curriculum_id.min' => 'หลักสูตรไม่ถูกต้อง',
-            'curriculum_name.required' => 'กรุณาระบุชื่อหลักสูตร',
+            'file.required' => __('errors.import.grade_file_required'),
+            'file.file' => __('errors.import.file_invalid'),
+            'file.extensions' => __('errors.import.file_not_xlsx'),
+            'file.max' => __('errors.import.file_too_large'),
+            'curriculum_id.required' => __('errors.validation.curriculum_required'),
+            'curriculum_id.integer' => __('errors.validation.curriculum_invalid'),
+            'curriculum_id.min' => __('errors.validation.curriculum_invalid'),
+            'curriculum_name.required' => __('errors.validation.curriculum_name_required'),
         ];
     }
 }

@@ -63,6 +63,21 @@ class StudentSubStatusTest extends TestCase
             ->assertJsonPath('data.student_status_id', $this->retired);
     }
 
+    public function test_a_refused_sub_status_names_its_fields_in_thai(): void
+    {
+        $this->postJson('/api/student-sub-statuses', [])
+            ->assertJsonValidationErrors([
+                'student_status_id' => 'กรุณาระบุข้อมูล สถานภาพนิสิต',
+                'sub_status_name' => 'กรุณาระบุข้อมูล ชื่อสถานะย่อย',
+            ]);
+        $this->postJson('/api/student-sub-statuses', ['student_status_id' => $this->retired, 'sub_status_name' => 'ลาออก'])
+            ->assertJsonValidationErrors(['sub_status_name' => 'ชื่อสถานะย่อย นี้มีอยู่ในระบบแล้ว']);
+
+        // Keeping its own name is not a duplicate, and a missing record is 404 first.
+        $this->putJson("/api/student-sub-statuses/{$this->subId('ลาออก')}", ['sub_status_name' => 'ลาออก'])->assertOk();
+        $this->putJson('/api/student-sub-statuses/999', [])->assertNotFound();
+    }
+
     public function test_the_form_options_have_the_active_sub_statuses(): void
     {
         $this->patchJson("/api/student-sub-statuses/{$this->subId('ลาออก')}/status", ['status' => 'inactive'])->assertOk();

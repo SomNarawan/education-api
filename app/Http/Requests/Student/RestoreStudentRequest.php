@@ -12,9 +12,4 @@ class RestoreStudentRequest extends FormRequest
             'student_code' => ['required', 'string', 'max:10'],
         ];
     }
-
-    public function attributes(): array
-    {
-        return ['student_code' => 'รหัสนิสิต'];
-    }
 }

@@ -112,7 +112,7 @@ class StudentStudyPlanStore
             try {
                 $categories = $this->cmisApi->getCurriculumCategories($studyPlanId);
             } catch (RuntimeException $exception) {
-                throw new RuntimeException("ดึงโครงสร้างหลักสูตรของแผน {$studyPlanId} จาก CMIS ไม่สำเร็จ", previous: $exception);
+                throw new RuntimeException(__('errors.sync.curriculum_structure_failed', ['study_plan_id' => $studyPlanId]), previous: $exception);
             }
 
             $this->jsonFiles->write("{$directory}/categories.json", $categories);
@@ -136,7 +136,7 @@ class StudentStudyPlanStore
             try {
                 $categories = $this->cmisApi->getCurriculumCategories($studyPlanId);
             } catch (RuntimeException $exception) {
-                throw new RuntimeException("ดึงโครงสร้างหลักสูตรของแผน {$studyPlanId} จาก CMIS ไม่สำเร็จ", previous: $exception);
+                throw new RuntimeException(__('errors.sync.curriculum_structure_failed', ['study_plan_id' => $studyPlanId]), previous: $exception);
             }
 
             $coursesChanged = $this->writeIfChanged("{$directory}/courses.json", $courses);

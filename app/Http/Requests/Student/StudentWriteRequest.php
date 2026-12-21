@@ -126,46 +126,13 @@ class StudentWriteRequest extends FormRequest
     public function messages(): array
     {
         return [
-            // Generic rule messages come from lang/th/validation.php, as
-            // for every other request.
-            'student_code.regex' => 'รหัสนิสิตต้องเป็นตัวเลขเท่านั้น',
+            // Other messages and the field names come from
+            // lang/th/validation.php, as for every other request.
+            'student_code.regex' => __('errors.validation.student_code_digits'),
             'phone.regex' => $this->phoneMessage(),
             'guardian_phone.regex' => $this->phoneMessage(),
-            'student_code.unique' => 'รหัสนิสิตนี้มีอยู่ในระบบแล้ว',
-            'student_id_card.unique' => 'เลขประจำตัวประชาชนนี้มีอยู่ในระบบแล้ว',
-        ];
-    }
-
-    public function attributes(): array
-    {
-        return [
-            'is_international' => 'ประเภทหลักสูตร',
-            'student_code' => 'รหัสนิสิต',
-            'student_id_card' => 'เลขประจำตัวประชาชน',
-            'title_id' => 'คำนำหน้า',
-            'first_name_th' => 'ชื่อภาษาไทย',
-            'last_name_th' => 'นามสกุลภาษาไทย',
-            'first_name_en' => 'ชื่อภาษาอังกฤษ',
-            'last_name_en' => 'นามสกุลภาษาอังกฤษ',
-            'phone' => 'เบอร์โทรศัพท์',
-            'email' => 'อีเมล',
-            'teacher_id' => 'รหัสอาจารย์ที่ปรึกษา',
-            'teacher_full_name' => 'ชื่ออาจารย์ที่ปรึกษา',
-            'student_status_id' => 'สถานภาพนิสิต',
-            'student_sub_status_id' => 'สถานะย่อย',
-            'admission_channel_id' => 'ช่องทางการรับเข้า',
-            'high_school_id' => 'โรงเรียนเดิม',
-            'curriculum_id' => 'หลักสูตร',
-            'curriculum_code' => 'รหัสหลักสูตร',
-            'study_plan_id' => 'แผนการเรียน',
-            'study_plan_name_th' => 'ชื่อแผนการเรียน',
-            'system_department_id' => 'ภาควิชา',
-            'entry_year' => 'ปีที่เข้าศึกษา',
-            'guardian_title_id' => 'คำนำหน้าผู้ปกครอง',
-            'guardian_first_name_th' => 'ชื่อผู้ปกครอง',
-            'guardian_last_name_th' => 'นามสกุลผู้ปกครอง',
-            'guardian_relationship_id' => 'ความสัมพันธ์ผู้ปกครอง',
-            'guardian_phone' => 'เบอร์โทรศัพท์ผู้ปกครอง',
+            'student_code.unique' => __('errors.validation.student_code_taken'),
+            'student_id_card.unique' => __('errors.validation.student_id_card_taken'),
         ];
     }
 

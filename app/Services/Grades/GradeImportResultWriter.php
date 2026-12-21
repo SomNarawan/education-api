@@ -46,7 +46,7 @@ class GradeImportResultWriter
         $disk->makeDirectory(dirname($path));
 
         if (! $workbook->saveAs($disk->path($path))) {
-            throw new RuntimeException('ไม่สามารถสร้างไฟล์ผลลัพธ์ import ได้');
+            throw new RuntimeException(__('errors.import.grade_result_create_failed'));
         }
 
         return $path;

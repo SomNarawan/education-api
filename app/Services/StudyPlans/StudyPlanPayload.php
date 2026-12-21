@@ -30,7 +30,7 @@ class StudyPlanPayload
         $plan = $this->selected($payload, $studyPlanId);
 
         if (! isset($plan['data']) || ! is_array($plan['data'])) {
-            throw new RuntimeException('ไม่พบข้อมูลรายวิชาในแผนการเรียนที่เลือก');
+            throw new RuntimeException(__('errors.sync.study_plan_courses_missing'));
         }
 
         return [

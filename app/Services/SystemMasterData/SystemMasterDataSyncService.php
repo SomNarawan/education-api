@@ -2,6 +2,7 @@
 
 namespace App\Services\SystemMasterData;
 
+use App\Helpers\UserMessage;
 use App\Models\Sync;
 use App\Models\SystemDepartment;
 use App\Models\SystemFaculty;
@@ -64,7 +65,7 @@ class SystemMasterDataSyncService
             });
         } catch (Throwable $exception) {
             try {
-                $sync->markAsFailed($exception->getMessage(), $actor);
+                $sync->markAsFailed(UserMessage::from($exception, __('errors.sync.unexpected')), $actor);
             } catch (Throwable) {
                 // Keep the original sync error for the API response.
             }

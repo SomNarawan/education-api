@@ -1,6 +1,7 @@
 <?php
 
 use App\Helpers\ApiResponse;
+use App\Helpers\UserMessage;
 use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\AuthenticateJwt;
 use App\Http\Middleware\EnsureMockLoginEnabled;
@@ -77,7 +78,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // Messages the app passes to abort() are Thai (from lang/th); the
             // framework's own ("No query results for model ...", "The route
             // ... could not be found.") are English and are replaced.
-            if (! preg_match('/\p{Thai}/u', $message)) {
+            if (! UserMessage::isForUsers($message)) {
                 $message = Lang::has("errors.http.{$status}")
                     ? __("errors.http.{$status}")
                     : ($status >= 500 ? __('errors.internal_server') : __('errors.http.400'));

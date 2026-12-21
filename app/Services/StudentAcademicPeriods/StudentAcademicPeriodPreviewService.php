@@ -106,7 +106,7 @@ class StudentAcademicPeriodPreviewService
     {
         return [
             'status' => 'not_required',
-            'message' => 'ไม่มีนิสิตในกลุ่มนี้',
+            'message' => __('errors.sync.no_students_in_group'),
             'academic_year' => null,
             'term_code' => null,
             'term_name_th' => null,
