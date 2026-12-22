@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Contracts\CmisApi;
 use App\Services\Auth\JwtIssuer;
+use App\Services\Students\Warehouse\WarehouseAdvisorHistoryService;
+use App\Services\Students\Warehouse\WarehouseStudents;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -125,9 +127,9 @@ class WarehouseDashboardTest extends TestCase
         $this->assertTrue($overview['registry_at_term']);
         $this->assertSame(['all' => 4, 'studying' => 2, 'graduated' => 1, 'retired' => 1, 'other' => 0], $overview['totals']);
         $this->assertSame(2, $overview['advisor_breakdown'][0]['studying']);
-        $this->assertSame(1, $overview['studying_gpax']['honors']);
-        $this->assertSame(1, $overview['graduated_gpax']['honors']);
-        $gpax = $this->withHeaders($headers)->getJson(self::DEPARTMENT_URL.'/gpax/honors'.$query)->assertOk()->json('data.students');
+        $this->assertSame(1, $overview['studying_gpax']['range_3_25_4_00']);
+        $this->assertSame(1, $overview['graduated_gpax']['range_3_25_4_00']);
+        $gpax = $this->withHeaders($headers)->getJson(self::DEPARTMENT_URL.'/gpax/range_3_25_4_00'.$query)->assertOk()->json('data.students');
         $this->assertSame(['6600000003'], array_column($gpax, 'student_code'));
     }
 
@@ -156,13 +158,13 @@ class WarehouseDashboardTest extends TestCase
         $earlier = $this->withHeaders($headers)->getJson(self::DEPARTMENT_URL.'?academic_year=2024&semester=1&curriculum_id=1')->assertOk()->json('data');
         $this->assertSame(0, $earlier['totals']['graduated']);
         $this->assertSame(1, $earlier['graduated_gpax_through_term']['total']);
-        $this->assertSame(1, $earlier['graduated_gpax_through_term']['by_entry_year'][0]['graduated_gpax']['honors']);
-        $this->assertSame(0, $earlier['graduated_gpax_through_term']['by_entry_year'][0]['graduated_gpax']['normal']);
+        $this->assertSame(1, $earlier['graduated_gpax_through_term']['by_entry_year'][0]['graduated_gpax']['range_3_25_4_00']);
+        $this->assertSame(0, $earlier['graduated_gpax_through_term']['by_entry_year'][0]['graduated_gpax']['range_2_00_3_24']);
 
         $later = $this->withHeaders($headers)->getJson(self::DEPARTMENT_URL.'?academic_year=2025&semester=1&curriculum_id=1')->assertOk()->json('data');
         $this->assertSame(1, $later['totals']['graduated']);
         $this->assertSame(2, $later['graduated_gpax_through_term']['total']);
-        $this->assertSame(1, $later['graduated_gpax_through_term']['by_entry_year'][0]['graduated_gpax']['normal']);
+        $this->assertSame(1, $later['graduated_gpax_through_term']['by_entry_year'][0]['graduated_gpax']['range_2_00_3_24']);
     }
 
     public function test_v12_units_and_plan_terms_are_used_by_both_dashboards(): void
@@ -191,7 +193,7 @@ class WarehouseDashboardTest extends TestCase
         $department = $this->withHeaders($headers)->getJson(self::DEPARTMENT_URL)->assertOk()->json('data.off_plan_students.0');
         $this->assertSame($advisor['pending_courses'], $department['pending_courses']);
 
-        $attempts = app(\App\Services\Students\Warehouse\WarehouseStudents::class)->attempts($this->studentId);
+        $attempts = app(WarehouseStudents::class)->attempts($this->studentId);
         $nonCredit = collect($attempts)->whereIn('enrollment_type', ['audit', 'hour']);
         $this->assertCount(2, $nonCredit);
         $this->assertSame([null, null], $nonCredit->pluck('grade_point')->all());
@@ -217,7 +219,7 @@ class WarehouseDashboardTest extends TestCase
         $this->assertSame('international', $options['curricula'][0]['calendar']);
         $overview = $this->withHeaders($headers)->getJson(self::DEPARTMENT_URL.'?calendar=international&academic_year=2024&semester=3')->assertOk()->json('data');
         $this->assertSame(['all' => 1, 'studying' => 0, 'graduated' => 0, 'retired' => 0, 'other' => 1], $overview['totals']);
-        $this->assertSame(501, app(\App\Services\Students\Warehouse\WarehouseStudents::class)->findByCode('6600000002')->study_plan_id);
+        $this->assertSame(501, app(WarehouseStudents::class)->findByCode('6600000002')->study_plan_id);
     }
 
     public function test_v12_in_progress_registration_is_not_a_published_grade_result(): void
@@ -231,7 +233,7 @@ class WarehouseDashboardTest extends TestCase
 
         $data = $this->data(self::URL.'/history/2024/2', 'advisor-one')['students'];
         $this->assertFalse($data[0]['has_result']);
-        $history = app(\App\Services\Students\Warehouse\WarehouseAdvisorHistoryService::class);
+        $history = app(WarehouseAdvisorHistoryService::class);
         $this->assertFalse($history->hasResultIn($this->studentId, 2024, 2));
         $this->assertSame(1, $history->latestTermOf($this->studentId)['semester_order']);
     }
@@ -252,9 +254,22 @@ class WarehouseDashboardTest extends TestCase
         $this->assertContains($this->studentId, array_column($past, 'id'));
         $this->assertSame([], $this->data(self::URL.'/history/2024/1', 'advisor-one')['students']);
         $now = $this->data(self::URL, 'advisor-two');
-        $this->assertSame(1, $now['studying_gpax']['warning']);
+        $this->assertSame(1, $now['studying_gpax']['range_3_25_4_00']);
+        $this->assertSame(0, $now['studying_gpax']['range_1_75_1_99']);
+        $this->assertSame(2027, $now['gpax_latest_result_term']['academic_year']);
+        $this->assertSame(1, $now['gpax_latest_result_term']['semester_order']);
+        $this->assertSame(3, $now['gpax_reference_term']['semester_order']);
         $this->assertSame(['at_risk', 'over_duration'], $now['off_plan_students'][0]['follow_up_reasons']);
+        $this->assertSame(1, count($this->data(self::URL.'/gpax/range_3_25_4_00', 'advisor-two')['students']));
         $this->assertSame(1, count($this->data(self::URL.'/gpax/warning', 'advisor-two')['students']));
+        $headers = $this->headers(['teacher', 'department_head'], 'head', 1);
+        $query = '?academic_year=2027&semester=3&teacher_id=advisor-two';
+        $selected = $this->withHeaders($headers)->getJson(self::DEPARTMENT_URL.$query)->assertOk()->json('data');
+        $this->assertSame(1, $selected['studying_gpax']['range_3_25_4_00']);
+        $this->assertSame(1, $selected['gpax_latest_result_term']['semester_order']);
+        $this->assertSame(3, $selected['gpax_reference_term']['semester_order']);
+        $selectedGpax = $this->withHeaders($headers)->getJson(self::DEPARTMENT_URL.'/gpax/range_3_25_4_00'.$query)->assertOk()->json('data.students');
+        $this->assertSame(1, $selectedGpax[0]['latest_result_term']['semester_order']);
         $history = $this->data(self::URL.'/history', 'advisor-two');
         $this->assertContains(5, array_column($history['gpa_by_study_year'], 'study_year'));
         $this->assertSame(1, $history['academic_terms'][array_key_last($history['academic_terms'])]['no_result_count']);

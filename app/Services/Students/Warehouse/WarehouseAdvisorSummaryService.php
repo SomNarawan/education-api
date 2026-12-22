@@ -29,7 +29,7 @@ class WarehouseAdvisorSummaryService extends AdvisorSummaryService
 
     public function overview(?string $teacherId, ?int $departmentId = null, ?array $curriculumIds = null, ?array $asOf = null): array
     {
-        $summary = [...parent::overview($teacherId, $departmentId, $curriculumIds, $asOf), 'snapshot_grade_tiers' => true];
+        $summary = [...parent::overview($teacherId, $departmentId, $curriculumIds, $asOf), 'snapshot_grade_tiers' => false];
         if ($asOf === null) {
             return $summary;
         }
@@ -100,14 +100,14 @@ class WarehouseAdvisorSummaryService extends AdvisorSummaryService
         return in_array($pending['status'] ?? null, [self::PLAN_ON, self::PLAN_OFF], true) ? $pending['status'] : self::PLAN_UNKNOWN;
     }
 
-    protected function emptyRanges(): array
+    protected function matchesGpaxRange(array $student, string $range): bool
     {
-        return array_fill_keys(['honors', 'normal', 'warning', 'critical', 'unknown'], 0);
-    }
+        // Legacy grade-tier lookups remain valid for older callers.
+        if (in_array($range, ['honors', 'normal', 'warning', 'critical', 'unknown'], true)) {
+            return ($student['grade_tier'] ?? 'unknown') === $range;
+        }
 
-    protected function studentRange(array $student): string
-    {
-        return $student['grade_tier'] ?? 'unknown';
+        return parent::matchesGpaxRange($student, $range);
     }
 
     protected function followUpReasons(object $row, bool $overDuration, ?array $asOf = null): array

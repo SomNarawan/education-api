@@ -152,6 +152,8 @@ class AdvisorSummaryService
         $totals = ['all' => 0, 'studying' => 0, 'graduated' => 0, 'retired' => 0, 'other' => 0];
         $studyingGpax = $this->emptyRanges();
         $graduatedGpax = $this->emptyRanges();
+        $gpaxLatestResultTerm = null;
+        $gpaxReferenceTerm = $asOf === null ? null : $this->termOf(...$asOf);
         $studyingByStudyYear = [];
         $planStatus = $this->emptyPlanStatus();
         $byEntryYear = [];
@@ -215,8 +217,15 @@ class AdvisorSummaryService
                 $assessment = $then !== null
                     ? ['confirmed' => $then['pending_courses'] ?? [], 'unassessed' => $then['unassessed_courses']]
                     : $this->pendingCoursesOf((int) $row->id, (string) $row->student_code, (int) $row->study_plan_id);
+                $latestResultTerm = $this->history->latestTermOf((int) $row->id, $asOf);
+                $gpaxLatestResultTerm = $this->laterTerm($gpaxLatestResultTerm, $latestResultTerm);
+                if ($asOf === null && isset($row->latest_term)) {
+                    $reference = $this->termOf($row->latest_term['academic_year'], $row->latest_term['semester_order']);
+                    $gpaxReferenceTerm = $this->laterTerm($gpaxReferenceTerm, $reference);
+                }
                 $student = [...$student, 'plan_status' => $then['plan_status'] ?? $this->planStatusOf($assessment),
-                    'latest_grade_term' => $asOf !== null ? $this->termOf(...$asOf) : $this->history->latestTermOf((int) $row->id),
+                    'latest_grade_term' => $asOf !== null ? $this->termOf(...$asOf) : $latestResultTerm,
+                    'latest_result_term' => $latestResultTerm,
                     'over_duration' => $this->isOverDuration($row)];
                 $overDuration += (int) $student['over_duration'];
             }
@@ -293,6 +302,8 @@ class AdvisorSummaryService
             'registry_at_term' => $registryAtTerm,
             'studying_gpax' => $studyingGpax,
             'graduated_gpax' => $graduatedGpax,
+            'gpax_latest_result_term' => $gpaxLatestResultTerm,
+            'gpax_reference_term' => $gpaxReferenceTerm,
             'studying_by_study_year' => array_map(
                 fn (int $studyYear, int $count): array => ['study_year' => $studyYear, 'count' => $count],
                 array_keys($studyingByStudyYear),
@@ -346,18 +357,19 @@ class AdvisorSummaryService
 
             return array_values(array_filter(
                 array_merge([], ...$roster),
-                fn (array $student): bool => $student['status'] === 'studying' && $this->studentRange($student) === $range,
+                fn (array $student): bool => $student['status'] === 'studying' && $this->matchesGpaxRange($student, $range),
             ));
         }
 
         $students = [];
         foreach ($this->studentRows($teacherId, $departmentId, $curriculumIds) as $row) {
-            if ($row->status_name !== Status::STUDYING || $this->studentRange((array) $row) !== $range) {
+            if ($row->status_name !== Status::STUDYING || ! $this->matchesGpaxRange((array) $row, $range)) {
                 continue;
             }
 
             $code = (string) $row->student_code;
             $pending = $this->pendingCoursesOf((int) $row->id, $code, (int) $row->study_plan_id);
+            $latestResultTerm = $this->history->latestTermOf((int) $row->id);
             $students[] = [
                 'id' => (int) $row->id,
                 'student_code' => $code,
@@ -368,7 +380,8 @@ class AdvisorSummaryService
                 ...(property_exists($row, 'registry_status') ? ['registry_status' => $row->registry_status] : []),
                 'plan_status' => $this->planStatusOf($pending),
                 'unassessed_courses' => $pending['unassessed'] ?? [],
-                'latest_grade_term' => $this->history->latestTermOf((int) $row->id),
+                'latest_grade_term' => $latestResultTerm,
+                'latest_result_term' => $latestResultTerm,
                 'over_duration' => $this->isOverDuration($row),
             ];
         }
@@ -525,6 +538,21 @@ class AdvisorSummaryService
     protected function studentRange(array $student): string
     {
         return $this->rangeOf($student['gpax'] ?? $student['current_gpax'] ?? null);
+    }
+
+    protected function matchesGpaxRange(array $student, string $range): bool
+    {
+        return $this->studentRange($student) === $range;
+    }
+
+    private function laterTerm(?array $current, ?array $candidate): ?array
+    {
+        if ($candidate === null) {
+            return $current;
+        }
+
+        return $current === null || [$candidate['academic_year'], $candidate['semester_order']] > [$current['academic_year'], $current['semester_order']]
+            ? $candidate : $current;
     }
 
     private function statusKind(string $statusName): string
