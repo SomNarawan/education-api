@@ -72,6 +72,13 @@ class MockLoginController extends Controller
 
         $role = $isAdmin ? ['teacher', 'admin'] : ['teacher'];
 
+        // The department head permission comes from ENG Main in real use. Mock
+        // login may stand in for the portal on production, so there it never
+        // grants the permission, however the URL asks.
+        if ($request->boolean('department_head') && ! app()->isProduction()) {
+            $role[] = 'department_head';
+        }
+
         return $this->redirectWithToken($issuer, [
             'nontri_id' => $systemTeacher['nontri_id'],
             'name' => $systemTeacher['full_name_th'],

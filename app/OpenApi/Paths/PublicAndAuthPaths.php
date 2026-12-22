@@ -65,7 +65,10 @@ use OpenApi\Spec as OA;
     operationId: 'issueMockTeacherToken',
     summary: 'Issue a local teacher token and redirect to the frontend',
     tags: ['Mock Login'],
-    parameters: [new OA\Parameter\Query(name: 'admin', schema: new OA\Schema(type: OA\Type::Boolean, default: false))],
+    parameters: [
+        new OA\Parameter\Query(name: 'admin', schema: new OA\Schema(type: OA\Type::Boolean, default: false)),
+        new OA\Parameter\Query(name: 'department_head', description: 'Adds the department_head role. Ignored when APP_ENV is production.', schema: new OA\Schema(type: OA\Type::Boolean, default: false)),
+    ],
     errors: [404],
     responses: [
         new OA\Response(response: 302, description: 'Redirect to the frontend callback with a token in the URL'),

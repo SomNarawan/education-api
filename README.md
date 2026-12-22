@@ -286,7 +286,7 @@ docker compose exec -u www-data backend php artisan grades:recalculate
 | `/up` | ไม่ใช้ JWT; Laravel built-in health route |
 | `GET /api/health` | ไม่ใช้ JWT; ส่ง health token เมื่อต้องการรายละเอียด |
 | `POST /api/auth/portal-login` | ไม่ใช้ JWT; รับ `exchangeToken`, `intranetToken` และ `role` จาก ENG Main (จำกัด 10 ครั้ง/นาที) |
-| `/api/mock-login/*` | ไม่ใช้ JWT แต่เปิดได้เฉพาะเมื่อ `MOCK_LOGIN_ENABLED=true` (ทุก `APP_ENV`) บน production ต้องเป็น `false` ยกเว้นใช้แทน portal ชั่วคราวตอน ENG Main ล่ม ส่วน `MOCK_LOGIN_STUDENT_ENABLED=true` เปิดเฉพาะฝั่งนิสิต โดย staff ยังต้องเข้าผ่าน portal และ token นิสิตเรียกได้เฉพาะ endpoint ใน `mock_login.student_routes` |
+| `/api/mock-login/*` | ไม่ใช้ JWT แต่เปิดได้เฉพาะเมื่อ `MOCK_LOGIN_ENABLED=true` (ทุก `APP_ENV`) บน production ต้องเป็น `false` ยกเว้นใช้แทน portal ชั่วคราวตอน ENG Main ล่ม ส่วน `MOCK_LOGIN_STUDENT_ENABLED=true` เปิดเฉพาะฝั่งนิสิต โดย staff ยังต้องเข้าผ่าน portal และ token นิสิตเรียกได้เฉพาะ endpoint ใน `mock_login.student_routes` ส่วน `/api/mock-login/system-teacher/{nontriId}?admin=1&department_head=1` เพิ่ม role `admin` / `department_head` ให้ token และ `department_head` ใช้ไม่ได้เมื่อ `APP_ENV=production` |
 | `/api/portal-main-student/*` | Header `X-API-KEY: <PORTAL_MAIN_API_KEY>` |
 | `/api/*` อื่นทั้งหมด | Header `Authorization: Bearer <jwt-token>` |
 
