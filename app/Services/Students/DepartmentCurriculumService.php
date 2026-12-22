@@ -7,6 +7,7 @@ use App\Services\AcademicCalendars\AcademicCalendarPeriodResolver;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Lang;
 use RuntimeException;
 
 /**
@@ -16,8 +17,6 @@ use RuntimeException;
 class DepartmentCurriculumService
 {
     public const CALENDARS = ['thai', 'international'];
-
-    private const LEVELS = ['master' => 'ปริญญาโท', 'doctoral' => 'ปริญญาเอก', 'doctorate' => 'ปริญญาเอก'];
 
     public function __construct(
         private readonly CmisApi $cmis,
@@ -68,7 +67,8 @@ class DepartmentCurriculumService
 
         return $rows->map(function (object $row) use ($known): array {
             $info = $known[(int) $row->curriculum_id] ?? [];
-            $level = self::LEVELS[$info['level'] ?? ''] ?? null;
+            $levelKey = 'dashboard.curriculum_levels.'.($info['level'] ?? '');
+            $level = Lang::has($levelKey) ? __($levelKey) : null;
             $name = trim((string) ($info['department_name_th'] ?? '')) ?: (string) $row->curriculum_code;
 
             return [

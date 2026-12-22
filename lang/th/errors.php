@@ -213,6 +213,15 @@ return [
         'study_plan_cmis_failed' => 'ดึงข้อมูลแผนการเรียนจาก CMIS ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง',
     ],
 
+    // The advisor and department dashboards and the reporting database behind them.
+    'dashboard' => [
+        'department_report_forbidden' => 'บัญชีนี้ไม่มีสิทธิ์ดูรายงานของภาควิชา',
+        'department_overview_forbidden' => 'บัญชีนี้ไม่มีสิทธิ์ดูภาพรวมภาควิชา',
+        'warehouse_not_configured' => 'ยังไม่ได้เชื่อมต่อฐานข้อมูลรายงาน',
+        'warehouse_query_failed' => 'โหลดข้อมูลจากฐานรายงานไม่สำเร็จ',
+        'warehouse_unreachable' => 'เชื่อมต่อฐานข้อมูล student_dw ไม่ได้ กรุณาลองใหม่ภายหลัง',
+    ],
+
     'mock_login' => [
         'user_not_found' => 'ไม่พบผู้ใช้จำลองรหัส :nontri_id ในไฟล์ resources/mocks/mock-login.json',
         'student_not_found' => 'ไม่พบนิสิตรหัส :student_code ในตาราง students',

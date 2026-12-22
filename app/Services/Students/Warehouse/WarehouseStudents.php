@@ -24,6 +24,7 @@ use Throwable;
 class WarehouseStudents
 {
     private const STATUSES = ['enrolled' => Status::STUDYING, 'graduated' => Status::GRADUATED, 'terminated' => Status::RETIRED, 'resigned' => Status::RETIRED];
+
     private const REGISTRY_KINDS = ['enrolled' => 'studying', 'graduated' => 'graduated', 'terminated' => 'retired', 'resigned' => 'retired', 'leave' => 'other', 'unknown' => 'other'];
 
     /** @var array<int, object>|null students by id */
@@ -43,12 +44,15 @@ class WarehouseStudents
 
     /** @var array<int, array<string, array<string, mixed>>> */
     private array $termSnapshots = [];
+
     private array $snapshotRoster = [];
+
     private array $sourcePlanIds = [];
 
     public function sourcePlanIds(int $curriculumId): array
     {
         $this->students();
+
         return $this->sourcePlanIds[$curriculumId] ?? [];
     }
 
@@ -65,6 +69,7 @@ class WarehouseStudents
                 $snapshots = collect($this->snapshotRoster[$student->student_key] ?? []);
                 $matched = $snapshots->filter(function (array $snapshot) use ($scope, $asOf, $history): bool {
                     $period = [$snapshot['year'], $snapshot['semester']];
+
                     return self::matchesScope($snapshot, $scope)
                         && ($asOf === null || ($history ? $period <= $asOf : $period === $asOf));
                 })->last();
@@ -409,7 +414,7 @@ class WarehouseStudents
         } catch (Throwable $exception) {
             // The database message names hosts and accounts: log it, do not send it.
             report($exception);
-            abort(503, 'เชื่อมต่อฐานข้อมูล student_dw ไม่ได้ กรุณาลองใหม่ภายหลัง');
+            abort(503, __('errors.dashboard.warehouse_unreachable'));
         }
 
         return $connection;

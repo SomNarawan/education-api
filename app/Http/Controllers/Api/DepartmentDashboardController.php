@@ -89,7 +89,7 @@ class DepartmentDashboardController extends Controller
     {
         $auth = AuthContext::fromRequest($request);
         abort_unless($auth->isTeacher() && $auth->nontriId !== null && ($auth->departmentId ?? 0) > 0
-            && in_array('department_head', $auth->roles, true), 403, 'บัญชีนี้ไม่มีสิทธิ์ดูภาพรวมภาควิชา');
+            && in_array('department_head', $auth->roles, true), 403, __('errors.dashboard.department_overview_forbidden'));
 
         $curriculumId = $request->validated('curriculum_id');
 

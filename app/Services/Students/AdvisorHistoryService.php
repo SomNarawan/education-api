@@ -419,8 +419,7 @@ class AdvisorHistoryService
             $plan = $this->planOf($planId, $code);
 
             $visibleSnapshots = $snapshots === null ? null : $this->visibleSnapshots($student, $snapshots);
-            $visibleAttempts = $visibleSnapshots === null ? $attempts : array_values(array_filter($attempts, fn (array $attempt): bool =>
-                isset($visibleSnapshots[$attempt['academic_year'].'-'.$attempt['semester_order']])));
+            $visibleAttempts = $visibleSnapshots === null ? $attempts : array_values(array_filter($attempts, fn (array $attempt): bool => isset($visibleSnapshots[$attempt['academic_year'].'-'.$attempt['semester_order']])));
             $periods = [];
             foreach ($visibleAttempts as $attempt) {
                 $period = $this->periodOf($attempt);
@@ -831,7 +830,7 @@ class AdvisorHistoryService
             }
         }
 
-        return 'ภาคเรียน '.$semester;
+        return __('dashboard.semester_fallback', ['semester' => $semester]);
     }
 
     public static function pendingDetails(?array $pending): array
