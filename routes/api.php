@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\AdvisorSummaryController;
 use App\Http\Controllers\Api\CurriculumCategoryController;
 use App\Http\Controllers\Api\DataImportController;
 use App\Http\Controllers\Api\DepartmentDashboardController;
+use App\Http\Controllers\Api\DwExportController;
 use App\Http\Controllers\Api\GradeCalculationController;
 use App\Http\Controllers\Api\GradeImportController;
 use App\Http\Controllers\Api\HealthController;
@@ -24,11 +25,13 @@ use App\Http\Controllers\Api\StudentGradeController;
 use App\Http\Controllers\Api\StudentImportController;
 use App\Http\Controllers\Api\StudentJsonDataController;
 use App\Http\Controllers\Api\StudentStatusController;
+use App\Http\Controllers\Api\StudentSubStatusController;
 use App\Http\Controllers\Api\SyncController;
 use App\Http\Controllers\Api\SystemDepartmentController;
 use App\Http\Controllers\Api\SystemFacultyController;
 use App\Http\Controllers\Api\TitleController;
 use App\Http\Controllers\MockLoginController;
+use App\Http\Middleware\AuthenticateDwApiKey;
 use App\Http\Middleware\AuthenticateJwt;
 use App\Http\Middleware\AuthenticatePortalMainApiKey;
 use App\Services\Students\AdvisorSummaryService;
@@ -63,6 +66,26 @@ Route::prefix('portal-main-student')
         Route::get('/search-nontri', [PortalMainStudentController::class, 'searchNontri']);
     });
 
+Route::prefix('dw/v1')
+    ->withoutMiddleware(AuthenticateJwt::class)
+    ->middleware(AuthenticateDwApiKey::class)
+    ->group(function (): void {
+        Route::get('/sync-metadata', [DwExportController::class, 'syncMetadata']);
+        Route::get('/departments', [DwExportController::class, 'departments']);
+        Route::get('/curriculums', [DwExportController::class, 'curriculums']);
+        Route::get('/academic-terms', [DwExportController::class, 'academicTerms']);
+        Route::get('/schools', [DwExportController::class, 'schools']);
+        Route::get('/admission-channels', [DwExportController::class, 'admissionChannels']);
+        Route::get('/advisors', [DwExportController::class, 'advisors']);
+        Route::get('/subjects', [DwExportController::class, 'subjects']);
+        Route::get('/plan-slots', [DwExportController::class, 'planSlots']);
+        Route::get('/grades', [DwExportController::class, 'grades']);
+        Route::get('/students', [DwExportController::class, 'students']);
+        Route::get('/student-courses', [DwExportController::class, 'studentCourses']);
+        Route::get('/student-term-snapshots', [DwExportController::class, 'studentTermSnapshots']);
+        Route::get('/student-plan-fulfillments', [DwExportController::class, 'studentPlanFulfillments']);
+    });
+
 Route::get('/me', [MeController::class, 'show']);
 
 Route::get('/list-of-values/{type}', [ListOfValueController::class, 'index']);
@@ -72,7 +95,7 @@ $masterDataRoutes = [
     'admission-channels' => AdmissionChannelController::class,
     'high-schools' => HighSchoolController::class,
     'relationships' => RelationshipController::class,
-    'student-statuses' => StudentStatusController::class,
+    'student-sub-statuses' => StudentSubStatusController::class,
     'note-types' => NoteTypeController::class,
 ];
 
@@ -89,6 +112,11 @@ foreach ($masterDataRoutes as $prefix => $controller) {
         });
     });
 }
+
+// Read only: the code relies on the main statuses, so admins manage what is
+// under them (student-sub-statuses) instead.
+Route::get('/student-statuses', [StudentStatusController::class, 'index']);
+Route::get('/student-statuses/{id}', [StudentStatusController::class, 'show'])->whereNumber('id');
 
 Route::get('/curriculum-categories', [CurriculumCategoryController::class, 'index']);
 
@@ -153,6 +181,8 @@ Route::prefix('students')->group(function (): void {
         Route::patch('/advisor', [StudentController::class, 'updateAdvisor']);
         Route::get('/import/template', [StudentImportController::class, 'downloadTemplate']);
         Route::post('/import', StudentImportController::class);
+        Route::get('/{id}/grades', [StudentGradeController::class, 'index'])
+            ->whereNumber('id');
         Route::delete('/{id}/grades', [StudentGradeController::class, 'reset'])
             ->whereNumber('id');
         Route::post('/', [StudentController::class, 'store']);

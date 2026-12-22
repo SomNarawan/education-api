@@ -84,6 +84,7 @@ class ImportInsertTest extends TestCase
         $plan = json_decode(file_get_contents(self::PLAN), true);
         $store = $this->mock(StudentStudyPlanStore::class);
         $store->shouldReceive('courses')->andReturn($plan);
+        $store->shouldReceive('latestCourses')->andReturn($plan);
         $store->shouldReceive('categories')->andReturn([]);
         $store->shouldReceive('refreshForGradeImport')->andReturn($plan);
         $store->shouldReceive('hourRequirementNodeIds')->andReturn([]);

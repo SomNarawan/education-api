@@ -16,9 +16,9 @@ class DownloadStudentImportTemplateRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'curriculum_id.required' => 'กรุณาเลือกหลักสูตร',
-            'curriculum_id.integer' => 'หลักสูตรไม่ถูกต้อง',
-            'curriculum_id.min' => 'หลักสูตรไม่ถูกต้อง',
+            'curriculum_id.required' => __('errors.validation.curriculum_required'),
+            'curriculum_id.integer' => __('errors.validation.curriculum_invalid'),
+            'curriculum_id.min' => __('errors.validation.curriculum_invalid'),
         ];
     }
 }

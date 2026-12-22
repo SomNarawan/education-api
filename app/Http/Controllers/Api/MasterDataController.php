@@ -5,11 +5,11 @@ namespace App\Http\Controllers\Api;
 use App\Constants\Status;
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\MasterData\MasterDataWriteRequest;
 use App\Http\Requests\UpdateStatusRequest;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
 abstract class MasterDataController extends Controller
@@ -19,7 +19,8 @@ abstract class MasterDataController extends Controller
 
     protected string $nameField;
 
-    protected int $nameMaxLength;
+    /** @var class-string<MasterDataWriteRequest> */
+    protected string $writeRequestClass;
 
     public function index(): JsonResponse
     {
@@ -58,7 +59,7 @@ abstract class MasterDataController extends Controller
         }
 
         $item = $this->newQuery()->create([
-            ...$request->validate($this->writeRules()),
+            ...$this->validatedWrite(),
             'status' => Status::ACTIVE,
             'created_by' => $actor,
             'updated_by' => $actor,
@@ -86,7 +87,7 @@ abstract class MasterDataController extends Controller
         }
 
         $item->update([
-            ...$request->validate($this->writeRules($id)),
+            ...$this->validatedWrite(),
             'updated_by' => $actor,
         ]);
 
@@ -133,18 +134,13 @@ abstract class MasterDataController extends Controller
         return __('success.master_data.resources.'.$this->nameField);
     }
 
-    protected function writeRules(?int $ignoreId = null): array
+    /**
+     * Resolving a Form Request validates the current request. Done here, not
+     * by injection, so a missing record answers 404 before its fields.
+     */
+    private function validatedWrite(): array
     {
-        $table = (new $this->modelClass)->getTable();
-
-        return [
-            $this->nameField => [
-                'required',
-                'string',
-                "max:{$this->nameMaxLength}",
-                Rule::unique($table, $this->nameField)->ignore($ignoreId),
-            ],
-        ];
+        return app($this->writeRequestClass)->validated();
     }
 
     protected function responseData(Model $item): array

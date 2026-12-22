@@ -10,6 +10,6 @@ class GradeImportRowException extends RuntimeException
         public readonly int $sourceRow,
         string $message,
     ) {
-        parent::__construct("แถว {$sourceRow}: {$message}");
+        parent::__construct(__('errors.import.grade_row', ['row' => $sourceRow, 'reason' => $message]));
     }
 }

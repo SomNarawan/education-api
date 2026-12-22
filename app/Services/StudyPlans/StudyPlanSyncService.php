@@ -5,6 +5,7 @@ namespace App\Services\StudyPlans;
 use App\Constants\Status;
 use App\Contracts\CmisApi;
 use App\Exceptions\StudyPlanSyncException;
+use App\Helpers\UserMessage;
 use App\Models\Student;
 use App\Models\Sync;
 use App\Services\External\CmisNotFoundException;
@@ -54,7 +55,10 @@ class StudyPlanSyncService
             throw new StudyPlanSyncException(__('errors.sync.study_plan_not_in_curriculum'));
         } catch (CmisRequestException $exception) {
             // Keep a failed run in the history: CMIS was down, not the choice wrong.
-            Sync::start(Sync::TYPE_STUDY_PLAN, $actor)->markAsFailed($exception->getMessage(), $actor);
+            Sync::start(Sync::TYPE_STUDY_PLAN, $actor)->markAsFailed(
+                UserMessage::from($exception, __('errors.sync.study_plan_cmis_failed')),
+                $actor,
+            );
 
             throw $exception;
         }
@@ -105,7 +109,8 @@ class StudyPlanSyncService
                 ->setAttribute('plan_changed', true);
         } catch (Throwable $exception) {
             try {
-                $sync->markAsFailed(implode("\n", [...$target, $exception->getMessage()]), $actor);
+                $reason = UserMessage::from($exception, __('errors.sync.unexpected'));
+                $sync->markAsFailed(implode("\n", [...$target, $reason]), $actor);
             } catch (Throwable) {
                 // Keep the CMIS or storage error for the API response.
             }

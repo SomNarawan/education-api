@@ -8,6 +8,7 @@ use App\Services\Auth\JwtIssuer;
 use App\Services\External\PersonnelApiService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Mockery\MockInterface;
 use RuntimeException;
@@ -111,7 +112,7 @@ class SyncResultHistoryTest extends TestCase
         $response = $this->get('/api/syncs/history')
             ->assertOk()
             ->assertJsonPath('data.pagination.total', 3)
-            ->assertJsonPath('data.items.0.result.failed', ['Personnel API is down'])
+            ->assertJsonPath('data.items.0.result.failed', [__('errors.sync.unexpected')])
             ->assertJsonPath('data.items.0.sync_type_name', 'คณะ')
             ->assertJsonPath('data.items.0.created_by', 'admin');
 
@@ -120,6 +121,33 @@ class SyncResultHistoryTest extends TestCase
             array_column(array_column($response->json('data.items'), 'result'), 'outcome'),
         );
         $this->assertStringEndsWith('Z', $response->json('data.items.0.created_at'));
+    }
+
+    public function test_a_source_that_cannot_be_reached_is_explained_in_thai(): void
+    {
+        config([
+            'services.office_ku.url' => 'https://office.test',
+            'services.personnel_api.base_path' => 'api',
+            'services.personnel_api.endpoints.all_faculty' => 'faculties',
+        ]);
+        Http::fakeSequence()
+            ->push(null, 502)
+            ->pushFailedConnection('cURL error 28: timed out for https://office.test');
+
+        $this->post('/api/system-faculties/sync')->assertStatus(500);
+        $this->post('/api/system-faculties/sync')->assertStatus(500);
+
+        $this->get('/api/syncs/history')
+            ->assertJsonPath('data.items.0.result.failed', ['เชื่อมต่อระบบบุคลากรไม่ได้ กรุณาลองใหม่อีกครั้ง'])
+            ->assertJsonPath('data.items.1.result.failed', ['ระบบบุคลากรตอบกลับว่าไม่สำเร็จ (HTTP 502) กรุณาลองใหม่อีกครั้ง']);
+    }
+
+    public function test_a_technical_error_stored_by_an_old_run_is_not_shown(): void
+    {
+        Sync::start(1, 'admin')->markAsFailed('cURL error 28: timed out', 'admin');
+
+        $this->get('/api/syncs/history')
+            ->assertJsonPath('data.items.0.result.failed', [__('errors.sync.unexpected')]);
     }
 
     public function test_the_history_is_filtered_and_paged(): void

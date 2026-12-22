@@ -26,7 +26,7 @@ class FormRequestValidationTest extends TestCase
     {
         $statusUpdates = [];
 
-        foreach (['titles', 'admission-channels', 'high-schools', 'relationships', 'student-statuses', 'note-types'] as $resource) {
+        foreach (['titles', 'admission-channels', 'high-schools', 'relationships', 'student-sub-statuses', 'note-types'] as $resource) {
             $statusUpdates["{$resource} status"] = ['PATCH', "/api/{$resource}/1/status", ['status' => 'unknown'], 'status'];
         }
 

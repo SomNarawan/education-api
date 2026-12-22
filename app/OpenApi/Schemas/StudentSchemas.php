@@ -20,6 +20,7 @@ use OpenApi\Spec as OA;
         new OA\Property(property: 'teacher_id', schema: new OA\Schema(type: [OA\Type::String, OA\Type::Null], maxLength: 50)),
         new OA\Property(property: 'teacher_full_name', schema: new OA\Schema(type: [OA\Type::String, OA\Type::Null], maxLength: 255)),
         new OA\Property(property: 'student_status_id', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
+        new OA\Property(property: 'student_sub_status_id', schema: new OA\Schema(type: [OA\Type::Integer, OA\Type::Null], minimum: 1)),
         new OA\Property(property: 'admission_channel_id', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
         new OA\Property(property: 'high_school_id', schema: new OA\Schema(type: [OA\Type::Integer, OA\Type::Null], minimum: 1)),
         new OA\Property(property: 'curriculum_id', schema: new OA\Schema(type: OA\Type::Integer, minimum: 1)),
@@ -73,9 +74,11 @@ use OpenApi\Spec as OA;
     type: OA\Type::Object,
     required: ['scope'],
     properties: [
-        new OA\Property(property: 'scope', schema: new OA\Schema(type: OA\Type::String, enum: ['all', 'semester'])),
+        new OA\Property(property: 'scope', schema: new OA\Schema(type: OA\Type::String, enum: ['all', 'semester', 'course'])),
         new OA\Property(property: 'study_year', schema: new OA\Schema(type: [OA\Type::Integer, OA\Type::Null], minimum: 1)),
-        new OA\Property(property: 'semester', schema: new OA\Schema(type: [OA\Type::String, OA\Type::Null], maxLength: 50)),
+        new OA\Property(property: 'semester', schema: new OA\Schema(type: [OA\Type::Integer, OA\Type::Null], enum: [1, 2, 3, null])),
+        new OA\Property(property: 'course_code', schema: new OA\Schema(type: [OA\Type::String, OA\Type::Null], maxLength: 8)),
+        new OA\Property(property: 'academic_year', schema: new OA\Schema(type: [OA\Type::Integer, OA\Type::Null], minimum: 1)),
     ],
 )]
 final class StudentSchemas {}

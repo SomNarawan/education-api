@@ -30,19 +30,19 @@ class ImportStudentsRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'file.required' => 'กรุณาแนบไฟล์ Excel',
-            'file.file' => 'ไฟล์ที่แนบไม่ถูกต้อง',
-            'file.mimes' => 'รองรับเฉพาะไฟล์ .xlsx',
-            'file.max' => 'ไฟล์ต้องมีขนาดไม่เกิน 20 MB',
-            'system_department_id.required' => 'กรุณาเลือกภาควิชา',
-            'system_department_id.integer' => 'ภาควิชาไม่ถูกต้อง',
-            'system_department_id.exists' => 'ไม่พบภาควิชาที่เปิดใช้งาน',
-            'curriculum_id.required' => 'กรุณาเลือกหลักสูตร',
-            'curriculum_id.integer' => 'หลักสูตรไม่ถูกต้อง',
-            'curriculum_id.min' => 'หลักสูตรไม่ถูกต้อง',
-            'study_plan_id.required' => 'กรุณาเลือกแผนการเรียน',
-            'study_plan_id.integer' => 'แผนการเรียนไม่ถูกต้อง',
-            'study_plan_id.min' => 'แผนการเรียนไม่ถูกต้อง',
+            'file.required' => __('errors.import.student_file_required'),
+            'file.file' => __('errors.import.file_invalid'),
+            'file.mimes' => __('errors.import.file_not_xlsx'),
+            'file.max' => __('errors.import.file_too_large'),
+            'system_department_id.required' => __('errors.validation.department_required'),
+            'system_department_id.integer' => __('errors.validation.department_invalid'),
+            'system_department_id.exists' => __('errors.validation.department_inactive'),
+            'curriculum_id.required' => __('errors.validation.curriculum_required'),
+            'curriculum_id.integer' => __('errors.validation.curriculum_invalid'),
+            'curriculum_id.min' => __('errors.validation.curriculum_invalid'),
+            'study_plan_id.required' => __('errors.validation.import_study_plan_required'),
+            'study_plan_id.integer' => __('errors.validation.import_study_plan_invalid'),
+            'study_plan_id.min' => __('errors.validation.import_study_plan_invalid'),
         ];
     }
 }

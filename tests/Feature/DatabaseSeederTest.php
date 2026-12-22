@@ -19,7 +19,7 @@ class DatabaseSeederTest extends TestCase
             [
                 'provinces' => 77, 'districts' => 928, 'subdistricts' => 7436, 'sync_types' => 4,
                 'import_types' => 2, 'titles' => 7, 'admission_channels' => 4, 'note_types' => 12,
-                'relationships' => 5, 'student_statuses' => 3,
+                'relationships' => 20, 'student_statuses' => 3, 'student_sub_statuses' => 2, 'high_schools' => 592,
             ],
             $this->counts(),
         );
@@ -35,9 +35,11 @@ class DatabaseSeederTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         DB::table('titles')->where('id', 1)->update(['title_name_en' => 'Mr', 'status' => 'inactive']);
         DB::table('relationships')->insert([
-            'id' => 6, 'relationship_name' => 'ลุง', 'status' => 'active',
+            'id' => 21, 'relationship_name' => 'เพื่อน', 'status' => 'active',
             'created_at' => now(), 'created_by' => 'admin', 'updated_at' => now(), 'updated_by' => 'admin',
         ]);
+        DB::table('relationships')->where('id', 20)->delete();
+        DB::table('high_schools')->where('id', 592)->delete();
         DB::table('provinces')->where('id', 1)->update(['province_name' => 'แก้ผิด']);
         $before = $this->counts();
 
@@ -46,7 +48,7 @@ class DatabaseSeederTest extends TestCase
         $this->assertSame($before, $this->counts());
         $this->assertSame('Mr', DB::table('titles')->where('id', 1)->value('title_name_en'));
         $this->assertSame('inactive', DB::table('titles')->where('id', 1)->value('status'));
-        $this->assertSame('ลุง', DB::table('relationships')->where('id', 6)->value('relationship_name'));
+        $this->assertSame('เพื่อน', DB::table('relationships')->where('id', 21)->value('relationship_name'));
         $this->assertSame('กรุงเทพมหานคร', DB::table('provinces')->where('id', 1)->value('province_name'));
     }
 
@@ -59,7 +61,8 @@ class DatabaseSeederTest extends TestCase
 
         foreach ([
             'provinces', 'districts', 'subdistricts', 'sync_types', 'import_types',
-            'titles', 'admission_channels', 'note_types', 'relationships', 'student_statuses',
+            'titles', 'admission_channels', 'note_types', 'relationships', 'student_statuses', 'student_sub_statuses',
+            'high_schools',
         ] as $table) {
             $counts[$table] = DB::table($table)->count();
         }

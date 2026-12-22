@@ -30,7 +30,8 @@ class StaffProfileResolver
                 ->first(fn (array $user): bool => strcasecmp($user['nontri_id'], $nontriId) === 0);
         } catch (Throwable $exception) {
             // Throwable: a body that is not a JSON object makes get() fail on its return type.
-            Log::warning("Portal login of {$nontriId}: personnel lookup failed: {$exception->getMessage()}");
+            $cause = $exception->getPrevious() ?? $exception;
+            Log::warning("Portal login of {$nontriId}: personnel lookup failed: {$cause->getMessage()}");
 
             return $profile;
         }

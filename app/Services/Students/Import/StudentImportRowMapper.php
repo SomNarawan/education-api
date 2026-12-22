@@ -28,12 +28,12 @@ class StudentImportRowMapper
     public function attributes(array $row, array $lookups, array $context): array
     {
         $errors = [];
-        $titleId = $this->references->resolveId($row[2], $lookups['titles'], 'คำนำหน้า', true, $errors, 'title_id');
-        $admissionChannelId = $this->references->resolveId($row[11], $lookups['admission_channels'], 'ช่องทางรับเข้า', true, $errors, 'admission_channel_id');
-        $highSchoolId = $this->references->resolveId($row[12], $lookups['high_schools'], 'โรงเรียน ม.ปลาย', false, $errors, 'high_school_id');
-        $guardianTitleId = $this->references->resolveId($row[13], $lookups['titles'], 'คำนำหน้าผู้ปกครอง', false, $errors, 'guardian_title_id');
-        $relationshipId = $this->references->resolveId($row[16], $lookups['relationships'], 'ความสัมพันธ์', false, $errors, 'guardian_relationship_id');
-        $studentStatusId = $this->references->resolveId($row[18], $lookups['student_statuses'], 'สถานะปัจจุบัน', true, $errors, 'student_status_id');
+        $titleId = $this->references->resolveId($row[2], $lookups['titles'], true, $errors, 'title_id');
+        $admissionChannelId = $this->references->resolveId($row[11], $lookups['admission_channels'], true, $errors, 'admission_channel_id');
+        $highSchoolId = $this->references->resolveId($row[12], $lookups['high_schools'], false, $errors, 'high_school_id');
+        $guardianTitleId = $this->references->resolveId($row[13], $lookups['titles'], false, $errors, 'guardian_title_id');
+        $relationshipId = $this->references->resolveId($row[16], $lookups['relationships'], false, $errors, 'guardian_relationship_id');
+        $studentStatusId = $this->references->resolveId($row[18], $lookups['student_statuses'], true, $errors, 'student_status_id');
         [$teacherId, $teacherFullName] = $this->references->resolveAdvisor($row[10], $lookups['advisors'], $errors, 'teacher_id');
         $entryYear = $this->entryYear($row[9]);
 
@@ -87,7 +87,7 @@ class StudentImportRowMapper
             $attributes,
             $this->rules($student),
             $this->messages(),
-            $this->attributeNames(),
+            __('student_import.attributes'),
         );
 
         $validator->after(function (Validator $validator) use ($attributes, $timeline): void {
@@ -285,43 +285,12 @@ class StudentImportRowMapper
     private function messages(): array
     {
         return [
-            'required' => ':attribute จำเป็นต้องระบุ',
-            'string' => ':attribute ต้องเป็นข้อความ',
-            'digits' => ':attribute ต้องเป็นตัวเลข :digits หลัก',
-            'integer' => ':attribute ต้องเป็นจำนวนเต็ม',
-            'numeric' => ':attribute ต้องเป็นตัวเลข',
-            'email' => ':attribute รูปแบบไม่ถูกต้อง',
-            'max' => ':attribute ต้องยาวไม่เกิน :max ตัวอักษร',
-            'between' => ':attribute ต้องอยู่ระหว่าง :min ถึง :max',
-            'min' => ':attribute ต้องไม่น้อยกว่า :min',
-            'in' => ':attribute ไม่อยู่ในตัวเลือกที่กำหนด',
-            'unique' => ':attribute มีอยู่ในระบบแล้ว',
+            ...__('student_import.rules'),
             'phone.regex' => __('errors.validation.phone_format', ['digits' => '10']),
             'guardian_phone.regex' => __('errors.validation.phone_format', ['digits' => '10']),
             // A row with the code of a student in the system updates them, so
             // the only code still taken is a deleted student's.
             'student_code.unique' => __('errors.import.student_code_deleted'),
-        ];
-    }
-
-    private function attributeNames(): array
-    {
-        return [
-            'student_code' => 'รหัสนิสิต',
-            'student_id_card' => 'เลขบัตรประชาชน',
-            'first_name_th' => 'ชื่อภาษาไทย',
-            'last_name_th' => 'นามสกุลภาษาไทย',
-            'first_name_en' => 'ชื่อภาษาอังกฤษ',
-            'last_name_en' => 'นามสกุลภาษาอังกฤษ',
-            'phone' => 'เบอร์โทร',
-            'email' => 'อีเมล',
-            'system_department_id' => 'ภาควิชา',
-            'entry_year' => 'ปีเข้าเรียน',
-            'teacher_id' => 'อาจารย์ที่ปรึกษา',
-            'teacher_full_name' => 'อาจารย์ที่ปรึกษา',
-            'guardian_first_name_th' => 'ชื่อผู้ปกครอง',
-            'guardian_last_name_th' => 'นามสกุลผู้ปกครอง',
-            'guardian_phone' => 'เบอร์โทรผู้ปกครอง',
         ];
     }
 

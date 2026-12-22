@@ -36,6 +36,7 @@ class RoleAuthorizationTest extends TestCase
             ['POST', '/api/students'],
             ['POST', '/api/students/restore'],
             ['DELETE', '/api/students/1'],
+            ['GET', '/api/students/1/grades'],
             ['DELETE', '/api/students/1/grades'],
             ['GET', '/api/students/create-form-options'],
             ['GET', '/api/students/by-advisor'],
@@ -60,7 +61,7 @@ class RoleAuthorizationTest extends TestCase
             ['POST', '/api/system-faculties/sync'],
         ];
 
-        foreach (['titles', 'admission-channels', 'high-schools', 'relationships', 'student-statuses', 'note-types'] as $prefix) {
+        foreach (['titles', 'admission-channels', 'high-schools', 'relationships', 'student-sub-statuses', 'note-types'] as $prefix) {
             $endpoints[] = ['POST', "/api/{$prefix}"];
             $endpoints[] = ['PUT', "/api/{$prefix}/1"];
             $endpoints[] = ['PATCH', "/api/{$prefix}/1"];

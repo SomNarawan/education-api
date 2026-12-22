@@ -34,7 +34,7 @@ flowchart LR
 
 - โครงสร้างทุกตารางอยู่ใน `database/migrations` และข้อมูลตั้งต้น (จังหวัด/อำเภอ/ตำบล, master data) อยู่ใน `database/seeders`
 - Staff เข้าสู่ระบบด้วย KU All Login ผ่าน ENG Main แล้ว API นี้ออก JWT ของตัวเอง (HMAC) และตรวจสอบด้วย middleware ที่เขียนเอง token ของ portal เก็บเข้ารหัสไว้ฝั่ง server เท่านั้น
-- ข้อมูลเกรดและแผนการเรียนถูกสร้างเป็น JSON แยกรายรหัสนิสิต ไม่ได้เก็บรายละเอียดรายวิชาทั้งหมดในฐานข้อมูล
+- ข้อมูลเกรดและแผนการเรียนถูกสร้างเป็น JSON แยกรายนิสิต ไม่ได้เก็บรายละเอียดรายวิชาทั้งหมดในฐานข้อมูล
 - การสร้างหรือเปลี่ยนแผนการเรียนของนิสิตจะดึงข้อมูลจาก CMIS บันทึก snapshot และคำนวณไฟล์ผลการเรียนใหม่
 
 ## ความสามารถหลัก
@@ -57,7 +57,11 @@ flowchart LR
 - เก็บ `source_import_id` ระดับไฟล์ใน `data/grade_attempts/{studentId}.json` เพื่ออ้างถึงงานนำเข้าล่าสุด
 - ไฟล์ JSON รายนิสิตทุกไฟล์ใน `data/` ตั้งชื่อตาม `students.id` ไม่ใช่รหัสนิสิต จึงแก้รหัสนิสิตได้โดยข้อมูลเกรดไม่หลุด ไฟล์นำเข้าเกรดยังใช้รหัสนิสิตเพื่อหานิสิตเหมือนเดิม
 - server ที่ยังมีไฟล์ชื่อตามรหัสนิสิตแบบเดิม ให้ backup โฟลเดอร์ `data/` ก่อน แล้วรัน `php artisan students:migrate-json-files --dry-run` เพื่อดูรายการ จากนั้นรันโดยไม่ใส่ `--dry-run` ไฟล์ที่ไม่ตรงกับนิสิตคนใด (orphan) จะถูกแสดงไว้เฉยๆ ถ้าต้องการลบให้เพิ่ม `--prune-orphans`
-- รองรับการล้างผลการเรียนทั้งหมดหรือเฉพาะภาคการศึกษาก่อนหน้าผ่าน `DELETE /api/students/{id}/grades`
+- ล้างผลการเรียนผ่าน `DELETE /api/students/{id}/grades` ได้ 3 แบบตาม `scope`:
+  - `all`: ทั้งหมด ลบไฟล์ผลการเรียนของนิสิตและตั้ง GPA/หน่วยกิตเป็น 0
+  - `semester` (`study_year`, `semester`): หนึ่งภาคการศึกษา เฉพาะภาคก่อนหน้าภาคปัจจุบัน
+  - `course` (`course_code`, `academic_year` เป็น ค.ศ., `semester`): วิชาเดียวในภาคเดียว รวมภาคปัจจุบัน ใช้เมื่อนำเข้าเกรดของวิชาที่นิสิตไม่ได้เรียน เพราะการนำเข้าซ้ำเพิ่มหรือเขียนทับเท่านั้น ไม่ลบวิชาที่หายไปจากไฟล์
+- การล้างแบบ `semester` และ `course` ดึงแผนการเรียนล่าสุดจาก CMIS ก่อน ถ้าดึงไม่ได้จะใช้แผนที่เก็บไว้ใน `data/study_plans` (ไม่มีทั้งสองอย่าง หรือนิสิตยังไม่มีแผน ตอบ `409` พร้อมสาเหตุและไม่ลบอะไร) แล้วสร้างไฟล์ JSON และคำนวณ GPA/หน่วยกิตใหม่จากเกรดที่เหลือ
 
 ### Master data และระบบภายนอก
 
@@ -176,12 +180,12 @@ php artisan migrate --seed
 ข้อมูลตั้งต้น `php artisan db:seed --force` รันซ้ำได้ทุกเมื่อ:
 
 - `ReferenceDataSeeder` จังหวัด อำเภอ ตำบล (`database/data/*.csv`) `sync_types` และ `import_types` — ถ้าแถวหายหรือถูกแก้จะถูกเติม/แก้กลับให้ตรงต้นฉบับ
-- `MasterDataSeeder` คำนำหน้า ช่องทางรับเข้า ประเภทบันทึก ความสัมพันธ์ สถานภาพนิสิต — เพิ่มเฉพาะแถวที่ยังไม่มี ไม่ทับค่าที่ admin แก้ไว้
+- `MasterDataSeeder` คำนำหน้า ช่องทางรับเข้า ประเภทบันทึก ความสัมพันธ์ สถานภาพนิสิต สถานะย่อย และ `HighSchoolSeeder` โรงเรียน (`database/data/high_schools.csv`) — ค่าเริ่มต้นตามไฟล์ `master_data_*.xlsx` ของคณะ (ยกเว้นประเภทบันทึกและสถานะย่อย) ใส่เฉพาะตารางที่ยังว่าง ตารางที่มีข้อมูลแล้วจะไม่ถูกเพิ่มหรือแก้
 
-แก้โครงสร้างตารางในไฟล์ตั้งต้นของตารางนั้น (`create_<table>_table.php`) ไม่สร้าง migration ไฟล์ใหม่ ฐานข้อมูลใหม่จึงได้โครงสร้างล่าสุดจากไฟล์เดียว ส่วนฐานข้อมูลที่มีอยู่แล้ว:
+แก้โครงสร้างตารางในไฟล์ตั้งต้นของตารางนั้น (`create_<table>_table.php`) ฐานข้อมูลใหม่จึงได้โครงสร้างล่าสุดจากไฟล์เดียว ส่วนฐานข้อมูลที่เคย migrate แล้วจะไม่รันไฟล์เดิมซ้ำ ให้เพิ่ม migration ไฟล์ใหม่ที่ปรับตารางเดิมคู่กันไปด้วย (ดูตัวอย่าง `2026_12_20_000001_add_student_sub_status_and_trim_student_statuses.php`):
 
-- column, index หรือ foreign key ที่เพิ่ม: `php artisan migrate --force` เติมให้เอง
-- type, enum, nullable หรือ default ที่เปลี่ยน: `migrate` ไม่แก้ให้ ต้องเขียน SQL `ALTER TABLE` ไว้ใน commit message แล้วรันกับทุก environment ที่มีฐานข้อมูลอยู่แล้วก่อน deploy
+- column, index หรือ foreign key ที่เพิ่ม: เรียก `up()` ของไฟล์ตั้งต้นซ้ำ จะเติมเฉพาะส่วนที่ขาด
+- column ที่ตัดออก หรือ type, enum, nullable, default ที่เปลี่ยน: เขียนคำสั่งแก้ในไฟล์ใหม่ และต้องไม่มีผลกับฐานข้อมูลที่โครงสร้างตรงอยู่แล้ว
 
 หลังแก้ให้ตรวจด้วย `php artisan schema:diff` ว่าไม่เหลือ `-` หรือ `~`
 
@@ -193,7 +197,7 @@ Portal login ต้องมีตาราง `auth_sessions` — `docker compo
 
 ```text
 students, student_guardian_phone_histories,
-titles, student_statuses,
+titles, student_statuses, student_sub_statuses,
 admission_channels, high_schools, relationships, notes, note_types,
 imports, import_types, system_faculties, system_departments, sync_types,
 syncs, provinces, districts, subdistricts
@@ -351,7 +355,7 @@ php artisan route:list --path=api --except-vendor
 | Student advisor | `GET /api/students/by-advisor`, `GET /api/students/without-advisor`, `PATCH /api/students/advisor` | รายชื่อนิสิตและการมอบหมายอาจารย์ |
 | Academic data | `GET /api/students/{id}/academic-overview`, `GET /api/students/{id}/unattempted-courses` | รวมข้อมูลเกรด แผน และรายวิชาที่ยังไม่เคยลง |
 | JSON data | `GET /api/students/{id}/enrollments`, `/enrollment-statuses`, `/performance-summary` | อ่านผลลัพธ์ JSON รายคน |
-| Grade reset | `DELETE /api/students/{id}/grades` | ล้างเกรดทั้งหมดหรือภาคก่อนหน้า |
+| Student grades | `GET /api/students/{id}/grades`, `DELETE /api/students/{id}/grades` | ดูรายการเกรดที่เก็บไว้ (หนึ่งรายการต่อวิชาต่อภาค) และล้างเกรดทั้งหมด รายภาค หรือรายวิชา เฉพาะ admin |
 | Grade calculation history | `GET /api/grade-calculations`, `POST /api/grade-calculations` | ดูประวัติทุก role และบันทึกผลจาก role student |
 | Student import | `GET /api/students/import/template?curriculum_id={id}`, `POST /api/students/import` | ดาวน์โหลด template ตามหลักสูตรและ import นิสิตแบบ synchronous |
 | Grade import | `GET /api/grades/import/template`, `POST /api/grades/import` | ดาวน์โหลด template และส่งงาน import เกรดเข้า queue |
@@ -425,6 +429,7 @@ imports/
 
 `GET /api/health` ตรวจ `database`, `migrations`, `queue`, `storage`, `frontend`, `cmis` และ `personnel_api`
 
+- `version` และ `commit` บอกว่า deploy ตัวไหนอยู่ แสดงเสมอโดยไม่ต้องใช้ token: `version` ตั้งใน `config/app.php` (เพิ่มเลขทุกครั้งที่ออกรุ่นใหม่) ส่วน `commit` อ่านจาก `.git` เอง จึงเปลี่ยนตามทุก `git pull`
 - critical check ล้มเหลว: status `down`, HTTP 503
 - external service ล้มเหลว: status `degraded`, HTTP 200
 - ไม่มี health token: แสดงเฉพาะ `ok`, `skipped` และ `critical`
@@ -465,6 +470,8 @@ storage/app/private/         # JSON และไฟล์ import ที่สร
 
 ## Testing และ code style
 
+ขั้นตอนตรวจงานก่อนส่งอยู่ใน [`AGENTS.md`](AGENTS.md)
+
 ```bash
 composer test
 # หรือ
@@ -489,6 +496,7 @@ erDiagram
         int study_plan_id "external CMIS id"
         int title_id FK
         int student_status_id FK
+        int student_sub_status_id FK
         int admission_channel_id FK
         int high_school_id FK
         int system_department_id FK
@@ -511,6 +519,11 @@ erDiagram
     }
     STUDENT_STATUSES {
         int id PK
+    }
+    STUDENT_SUB_STATUSES {
+        int id PK
+        int student_status_id FK
+        string sub_status_name
     }
     ADMISSION_CHANNELS {
         int id PK
@@ -563,6 +576,8 @@ erDiagram
     TITLES ||--o{ STUDENTS : title
     TITLES ||--o{ STUDENTS : guardian_title
     STUDENT_STATUSES ||--o{ STUDENTS : status
+    STUDENT_STATUSES ||--o{ STUDENT_SUB_STATUSES : sub_status
+    STUDENT_SUB_STATUSES ||--o{ STUDENTS : sub_status
     ADMISSION_CHANNELS ||--o{ STUDENTS : admission_channel
     RELATIONSHIPS ||--o{ STUDENTS : guardian_relationship
     HIGH_SCHOOLS ||--o{ STUDENTS : high_school

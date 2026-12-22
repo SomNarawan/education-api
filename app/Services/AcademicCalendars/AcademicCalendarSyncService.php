@@ -2,6 +2,7 @@
 
 namespace App\Services\AcademicCalendars;
 
+use App\Helpers\UserMessage;
 use App\Models\Sync;
 use App\Services\Syncs\SyncResultSummary;
 use Throwable;
@@ -85,7 +86,7 @@ class AcademicCalendarSyncService
             return $sync;
         } catch (Throwable $exception) {
             try {
-                $sync->markAsFailed($exception->getMessage(), $actor);
+                $sync->markAsFailed(UserMessage::from($exception, __('errors.sync.unexpected')), $actor);
             } catch (Throwable) {
                 // Keep the provider or persistence error for the API response.
             }

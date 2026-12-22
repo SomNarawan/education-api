@@ -3,6 +3,7 @@
 namespace App\Services\External;
 
 use App\Contracts\CmisApi;
+use App\Helpers\UserMessage;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -35,7 +36,7 @@ class CmisService implements CmisApi
             return $payload['data'];
         }
 
-        throw new CmisRequestException('CMIS service returned invalid curriculum plan courses');
+        throw new CmisRequestException(UserMessage::external('cmis', 'invalid_response'));
     }
 
     public function getCurriculumPlans(int $curriculumId): array
@@ -86,7 +87,7 @@ class CmisService implements CmisApi
         if (! array_key_exists('data', $payload)
             || ! is_array($payload['data'])
             || (array_key_exists('meta', $payload) && ! is_array($payload['meta']))) {
-            throw new CmisRequestException('CMIS service returned an invalid response');
+            throw new CmisRequestException(UserMessage::external('cmis', 'invalid_response'));
         }
 
         return $payload;
@@ -101,21 +102,21 @@ class CmisService implements CmisApi
                 ->timeout($timeout ?? (int) config('cmis.timeout', 15))
                 ->get($this->apiUrl($endpointKey), $query);
         } catch (ConnectionException $exception) {
-            throw new CmisRequestException('Unable to connect to the CMIS service.', previous: $exception);
+            throw new CmisRequestException(UserMessage::external('cmis', 'unreachable'), previous: $exception);
         }
 
         if ($response->notFound()) {
-            throw new CmisNotFoundException('CMIS service request failed with status 404');
+            throw new CmisNotFoundException(UserMessage::external('cmis', 'request_failed', 404));
         }
 
         if (! $response->successful()) {
-            throw new CmisRequestException('CMIS service request failed with status '.$response->status());
+            throw new CmisRequestException(UserMessage::external('cmis', 'request_failed', $response->status()));
         }
 
         $payload = $response->json();
 
         if (! is_array($payload)) {
-            throw new CmisRequestException('CMIS service returned an invalid response');
+            throw new CmisRequestException(UserMessage::external('cmis', 'invalid_response'));
         }
 
         return $payload;
@@ -129,7 +130,7 @@ class CmisService implements CmisApi
 
         if (! is_string($baseUrl) || ! is_string($basePath) || ! is_string($endpoint)
             || $baseUrl === '' || $endpoint === '') {
-            throw new RuntimeException('CMIS service config is missing');
+            throw new RuntimeException(UserMessage::external('cmis', 'not_configured'));
         }
 
         return implode('/', array_filter([

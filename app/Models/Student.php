@@ -28,6 +28,7 @@ class Student extends Model
         'teacher_id',
         'teacher_full_name',
         'student_status_id',
+        'student_sub_status_id',
         'admission_channel_id',
         'high_school_id',
         'curriculum_id',
@@ -57,6 +58,7 @@ class Student extends Model
         'title_id' => 'integer',
         'teacher_id' => 'string',
         'student_status_id' => 'integer',
+        'student_sub_status_id' => 'integer',
         'admission_channel_id' => 'integer',
         'high_school_id' => 'integer',
         'curriculum_id' => 'integer',
@@ -121,6 +123,11 @@ class Student extends Model
     public function studentStatus(): BelongsTo
     {
         return $this->belongsTo(StudentStatus::class, 'student_status_id');
+    }
+
+    public function studentSubStatus(): BelongsTo
+    {
+        return $this->belongsTo(StudentSubStatus::class, 'student_sub_status_id');
     }
 
     public function admissionChannel(): BelongsTo

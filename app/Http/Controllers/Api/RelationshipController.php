@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Requests\MasterData\RelationshipWriteRequest;
 use App\Models\Relationship;
 
 class RelationshipController extends MasterDataController
@@ -10,5 +11,5 @@ class RelationshipController extends MasterDataController
 
     protected string $nameField = 'relationship_name';
 
-    protected int $nameMaxLength = 50;
+    protected string $writeRequestClass = RelationshipWriteRequest::class;
 }

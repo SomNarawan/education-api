@@ -3,6 +3,7 @@
 namespace App\Services\Syncs;
 
 use App\Constants\Status;
+use App\Helpers\UserMessage;
 use App\Models\Sync;
 
 /**
@@ -74,8 +75,7 @@ class SyncResultDetails
                 Sync::TYPE_ACADEMIC_CALENDAR => self::calendarLine($line),
                 default => self::skippedLine($line, ''),
             };
-            // Anything else is the error that stopped the run.
-            [$group, $text] = $described ?? [$status === Status::FAILED ? 'failed' : 'notes', $line];
+            [$group, $text] = $described ?? self::otherLine($line, $status);
 
             if ($text !== null) {
                 $groups[$group][] = $text;
@@ -91,6 +91,21 @@ class SyncResultDetails
         }
 
         return ['outcome' => self::outcome($status, $groups), ...$groups];
+    }
+
+    /**
+     * A line the summaries did not write: on a failed run, the error that
+     * stopped it. Runs from before UserMessage may hold a technical one.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private static function otherLine(string $line, string $status): array
+    {
+        if ($status !== Status::FAILED) {
+            return ['notes', $line];
+        }
+
+        return ['failed', UserMessage::isForUsers($line) ? $line : __('errors.sync.unexpected')];
     }
 
     private static function outcome(string $status, array $groups): string

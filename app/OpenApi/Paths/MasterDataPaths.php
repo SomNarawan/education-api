@@ -45,10 +45,13 @@ use OpenApi\Spec as OA;
 #[ApiOperation(method: OA\HttpMethod::Patch, path: '/api/relationships/{id}/status', operationId: 'updateRelationshipStatus', summary: 'Update relationship status', tags: ['Relationships'], requestSchema: 'StatusUpdateRequest', errors: [401, 403, 404, 422])]
 
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/student-statuses', operationId: 'listStudentStatuses', summary: 'List student statuses', tags: ['Student Statuses'])]
-#[ApiOperation(method: OA\HttpMethod::Post, path: '/api/student-statuses', operationId: 'createStudentStatus', summary: 'Create a student status', tags: ['Student Statuses'], requestSchema: 'StudentStatusWriteRequest', success: 201, errors: [401, 403, 422], description: 'Required field: status_name.')]
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/student-statuses/{id}', operationId: 'getStudentStatus', summary: 'Get a student status', tags: ['Student Statuses'], errors: [401, 404])]
-#[ApiOperation(method: null, methods: [OA\HttpMethod::Put, OA\HttpMethod::Patch], path: '/api/student-statuses/{id}', operationId: 'updateStudentStatus{method}', summary: 'Update a student status', tags: ['Student Statuses'], requestSchema: 'StudentStatusWriteRequest', errors: [401, 403, 404, 422])]
-#[ApiOperation(method: OA\HttpMethod::Patch, path: '/api/student-statuses/{id}/status', operationId: 'updateStudentStatusState', summary: 'Update student-status state', tags: ['Student Statuses'], requestSchema: 'StatusUpdateRequest', errors: [401, 403, 404, 422])]
+
+#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/student-sub-statuses', operationId: 'listStudentSubStatuses', summary: 'List student sub statuses', tags: ['Student Sub Statuses'])]
+#[ApiOperation(method: OA\HttpMethod::Post, path: '/api/student-sub-statuses', operationId: 'createStudentSubStatus', summary: 'Create a student sub status', tags: ['Student Sub Statuses'], requestSchema: 'StudentSubStatusWriteRequest', success: 201, errors: [401, 403, 422], description: 'Required fields: student_status_id (cannot change later), sub_status_name.')]
+#[ApiOperation(method: OA\HttpMethod::Get, path: '/api/student-sub-statuses/{id}', operationId: 'getStudentSubStatus', summary: 'Get a student sub status', tags: ['Student Sub Statuses'], errors: [401, 404])]
+#[ApiOperation(method: null, methods: [OA\HttpMethod::Put, OA\HttpMethod::Patch], path: '/api/student-sub-statuses/{id}', operationId: 'updateStudentSubStatus{method}', summary: 'Update a student sub status', tags: ['Student Sub Statuses'], requestSchema: 'StudentSubStatusWriteRequest', errors: [401, 403, 404, 409, 422])]
+#[ApiOperation(method: OA\HttpMethod::Patch, path: '/api/student-sub-statuses/{id}/status', operationId: 'updateStudentSubStatusState', summary: 'Update student-sub-status state', tags: ['Student Sub Statuses'], requestSchema: 'StatusUpdateRequest', errors: [401, 403, 404, 409, 422])]
 
 #[ApiOperation(method: OA\HttpMethod::Get, path: '/api/note-types', operationId: 'listNoteTypes', summary: 'List note types', tags: ['Note Types'])]
 #[ApiOperation(method: OA\HttpMethod::Post, path: '/api/note-types', operationId: 'createNoteType', summary: 'Create a note type', tags: ['Note Types'], requestSchema: 'NoteTypeWriteRequest', success: 201, errors: [401, 403, 422], description: 'Required field: note.')]

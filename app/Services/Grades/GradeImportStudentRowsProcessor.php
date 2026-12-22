@@ -3,6 +3,7 @@
 namespace App\Services\Grades;
 
 use App\Exceptions\GradeImportRowException;
+use App\Helpers\UserMessage;
 use App\Models\Student;
 use Throwable;
 
@@ -148,13 +149,12 @@ class GradeImportStudentRowsProcessor
                 continue;
             }
 
-            $reason = sprintf(
-                'วิชา %s %s %d มีหลายแถวที่เกรดหรือประเภทไม่ตรงกัน (แถว %s) กรุณาแก้ให้เหลือแถวเดียว',
-                $row['course_code'],
-                $row['semester'],
-                (int) $row['academic_year'] + 543,
-                implode(', ', array_column($group, '_source_row')),
-            );
+            $reason = __('errors.import.grade_rows_conflict', [
+                'course' => $row['course_code'],
+                'semester' => $row['semester'],
+                'year' => (int) $row['academic_year'] + 543,
+                'rows' => implode(', ', array_column($group, '_source_row')),
+            ]);
             $exception = new GradeImportRowException((int) $row['_source_row'], $reason);
             $failed[] = [...$row['_source_values'], $exception->getMessage()];
         }
@@ -186,14 +186,14 @@ class GradeImportStudentRowsProcessor
 
     private function failureReason(array $row, Throwable $exception): string
     {
-        $message = trim($exception->getMessage());
-
-        if (preg_match('/^แถว\s+\d+:/u', $message) === 1) {
-            return $message;
+        // Already names its row.
+        if ($exception instanceof GradeImportRowException) {
+            return $exception->getMessage();
         }
 
-        return "แถว {$row['_source_row']}: ".($message !== ''
-            ? $message
-            : 'ไม่สามารถนำเข้าข้อมูลได้');
+        return __('errors.import.grade_row', [
+            'row' => $row['_source_row'],
+            'reason' => UserMessage::from($exception, __('errors.import.grade_row_failed')),
+        ]);
     }
 }

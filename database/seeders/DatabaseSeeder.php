@@ -15,6 +15,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             ReferenceDataSeeder::class,
             MasterDataSeeder::class,
+            HighSchoolSeeder::class,
         ]);
     }
 }

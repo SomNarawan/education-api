@@ -81,7 +81,7 @@ class AcademicCalendarPeriodResolver
                 $term['end_date'],
             ),
         );
-        $message = 'พบปฏิทินการศึกษาที่พร้อมใช้สำหรับ Sync';
+        $message = __('success.academic_calendar.ready');
 
         if ($selectedTerm === null) {
             $previousTerm = collect($datedTerms)
@@ -100,7 +100,7 @@ class AcademicCalendarPeriodResolver
             }
 
             $selectedTerm = $previousTerm;
-            $message = 'พบช่วงปิดภาคการศึกษา ใช้ภาคการศึกษาก่อนหน้าสำหรับ Sync';
+            $message = __('success.academic_calendar.ready_between_terms');
         }
 
         $term = $selectedTerm['term'];
@@ -109,7 +109,7 @@ class AcademicCalendarPeriodResolver
         if ($semester === null) {
             return $this->result(
                 'calendar_conflict',
-                'รหัสภาคการศึกษาในปฏิทินไม่รองรับการ Sync',
+                __('errors.sync.calendar_term_unsupported'),
                 $selectedTerm['academic_year'],
                 null,
                 $selectedTerm['curricula'],
@@ -181,7 +181,7 @@ class AcademicCalendarPeriodResolver
     {
         return $this->result(
             'missing_calendar',
-            'ไม่พบปฏิทินการศึกษาที่ครอบคลุมวันที่ปัจจุบัน กรุณาไป Sync ปฏิทินการศึกษาก่อน',
+            __('errors.sync.calendar_missing'),
             null,
             null,
             [],

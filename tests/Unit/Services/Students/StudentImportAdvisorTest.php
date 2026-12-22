@@ -235,7 +235,6 @@ class StudentImportAdvisorTest extends TestCase
         DB::table('student_statuses')->insert([
             'id' => 5,
             'status_name' => 'สถานะทดสอบ',
-            ...$this->auditColumns(),
         ]);
         $this->insertDepartment(10);
     }

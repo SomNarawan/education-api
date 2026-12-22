@@ -2,6 +2,8 @@
 
 namespace App\Services\StudentAcademicPeriods;
 
+use App\Helpers\UserMessage;
+use App\Models\Student;
 use App\Models\StudentAcademicPeriodSync;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
@@ -27,12 +29,14 @@ class StudentAcademicPeriodSynchronizer
                 $actor,
                 $group,
             ));
-        $unexpectedException = $outcomes
-            ->pluck('exception')
-            ->first(fn (?Throwable $exception): bool => $exception !== null);
+        $exceptions = $outcomes->pluck('exception')->filter()->values();
 
-        if ($unexpectedException !== null) {
-            throw $unexpectedException;
+        // The caller reports the one it gets; the history only says that the
+        // other failed, so its cause is logged here.
+        $exceptions->skip(1)->each(fn (Throwable $exception) => report($exception));
+
+        if ($exceptions->isNotEmpty()) {
+            throw $exceptions->first();
         }
 
         return new Collection($outcomes->pluck('history')->all());
@@ -97,7 +101,7 @@ class StudentAcademicPeriodSynchronizer
             $history->update([
                 'failed_count' => $group['total_students'],
                 'status' => 'failed',
-                'error_message' => $exception->getMessage(),
+                'error_message' => UserMessage::from($exception, __('errors.sync.unexpected')),
                 'updated_by' => $actor,
             ]);
 
@@ -122,8 +126,20 @@ class StudentAcademicPeriodSynchronizer
         $shown = array_slice($students, 0, self::FAILED_STUDENTS_SHOWN);
         $more = count($students) - count($shown);
 
-        return 'ปีการศึกษาที่เข้าไม่ถูกต้อง '.count($students).' คน: '.implode(', ', $shown)
-            .($more > 0 ? ' และอีก '.$more.' คน' : '');
+        return __($more > 0 ? 'errors.sync.entry_year_invalid_more' : 'errors.sync.entry_year_invalid', [
+            'count' => count($students),
+            'students' => implode(', ', $shown),
+            'more' => $more,
+        ]);
+    }
+
+    private function describeEntryYear(Student $student): string
+    {
+        $entryYear = (int) $student->entry_year;
+
+        return $entryYear > 0
+            ? __('errors.sync.student_entry_year', ['student_code' => $student->student_code, 'entry_year' => $entryYear + 543])
+            : __('errors.sync.student_entry_year_missing', ['student_code' => $student->student_code]);
     }
 
     private function outcome(
@@ -148,7 +164,7 @@ class StudentAcademicPeriodSynchronizer
                         );
                         if ($studyYear === null) {
                             $counts['failed']++;
-                            $counts['failed_students'][] = $student->student_code.' (ปีที่เข้า '.((int) $student->entry_year > 0 ? (int) $student->entry_year + 543 : 'ไม่ระบุ').')';
+                            $counts['failed_students'][] = $this->describeEntryYear($student);
 
                             continue;
                         }

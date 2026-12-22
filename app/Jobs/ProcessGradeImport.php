@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Constants\Status;
+use App\Helpers\UserMessage;
 use App\Models\DataImport;
 use App\Models\Student;
 use App\Services\Grades\GradeImportFileReader;
@@ -107,7 +108,7 @@ class ProcessGradeImport implements ShouldQueue
             report($exception);
             $import->update([
                 'status' => Status::FAILED,
-                'error_message' => mb_substr($exception->getMessage(), 0, 4000),
+                'error_message' => mb_substr(UserMessage::from($exception, __('errors.import.grade_job_failed')), 0, 4000),
                 'completed_at' => now(),
             ]);
         }
@@ -117,7 +118,7 @@ class ProcessGradeImport implements ShouldQueue
     {
         $message = $exception instanceof TimeoutExceededException
             ? __('errors.import.grade_job_timed_out', ['minutes' => intdiv($this->timeout, 60)])
-            : ($exception?->getMessage() ?: __('errors.import.grade_job_failed'));
+            : __('errors.import.grade_job_failed');
 
         // An import that has already finished keeps its result.
         DataImport::query()
