@@ -74,8 +74,11 @@ class MockLoginController extends Controller
 
         // The department head permission comes from ENG Main in real use. Mock
         // login may stand in for the portal on production, so there it never
-        // grants the permission, however the URL asks.
-        if ($request->boolean('department_head') && ! app()->isProduction()) {
+        // grants the permission, whether the user file or the URL asks.
+        $isDepartmentHead = $request->boolean('department_head')
+            || ($systemTeacher['is_department_head'] ?? false);
+
+        if ($isDepartmentHead && ! app()->isProduction()) {
             $role[] = 'department_head';
         }
 
@@ -118,7 +121,7 @@ class MockLoginController extends Controller
     }
 
     /**
-     * @return array<int, array{nontri_id: string, full_name_th: string, department_id: int|null, faculty_id: int|null, is_admin: bool}>
+     * @return array<int, array{nontri_id: string, full_name_th: string, department_id: int|null, faculty_id: int|null, is_admin: bool, is_department_head?: bool}>
      */
     private function mockUsers(): array
     {

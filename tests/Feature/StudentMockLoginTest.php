@@ -82,7 +82,10 @@ class StudentMockLoginTest extends TestCase
     {
         config(['mock_login.enabled' => true]);
         $this->app->instance('env', 'local');
-        $this->getJson('/api/mock-login/search?q=mock-department-head')->assertOk()->assertExactJson([]);
+        $this->getJson('/api/mock-login/search?q=mock-department-head')->assertOk()
+            ->assertJsonPath('0.nontri_id', 'mock-department-head')
+            ->assertJsonPath('0.is_department_head', true);
+        $this->getJson('/api/mock-login/search?q=fengvry')->assertOk()->assertJsonPath('0.is_department_head', false);
         $token = $this->teacherLoginToken('fengvry');
         $this->withToken($token)->getJson('/api/me')->assertOk()
             ->assertJsonPath('data.role', ['teacher', 'admin'])
@@ -97,6 +100,9 @@ class StudentMockLoginTest extends TestCase
             ->assertJsonPath('data.current_role', 'teacher');
         $this->assertNotSame(403, $this->withToken($head)->getJson('/api/students/department-dashboard/options')->status());
 
+        $this->withToken($this->teacherLoginToken('mock-department-head'))->getJson('/api/me')->assertOk()
+            ->assertJsonPath('data.role', ['teacher', 'department_head']);
+
         $this->withToken($this->teacherLoginToken('fengvry?admin=1&department_head=1'))->getJson('/api/me')->assertOk()
             ->assertJsonPath('data.role', ['teacher', 'admin', 'department_head']);
 
@@ -105,6 +111,8 @@ class StudentMockLoginTest extends TestCase
             ->assertJsonPath('data.role', ['teacher']);
         $this->withToken($this->teacherLoginToken('fengvry?department_head=1'))->getJson('/api/me')->assertOk()
             ->assertJsonPath('data.role', ['teacher', 'admin']);
+        $this->withToken($this->teacherLoginToken('mock-department-head'))->getJson('/api/me')->assertOk()
+            ->assertJsonPath('data.role', ['teacher']);
     }
 
     private function teacherLoginToken(string $teacher): string

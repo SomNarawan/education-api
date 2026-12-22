@@ -4,20 +4,31 @@
         "full_name_th": "Mock Teacher Fengame",
         "department_id": 1,
         "faculty_id": 1,
-        "is_admin": true
+        "is_admin": true,
+        "is_department_head": false
     },
     {
         "nontri_id": "fengvry",
         "full_name_th": "Mock Teacher Fengvry",
         "department_id": 1,
         "faculty_id": 1,
-        "is_admin": true
+        "is_admin": true,
+        "is_department_head": false
     },
     {
         "nontri_id": "mock-teacher",
         "full_name_th": "Mock Teacher",
         "department_id": 1,
         "faculty_id": 2,
-        "is_admin": false
+        "is_admin": false,
+        "is_department_head": false
+    },
+    {
+        "nontri_id": "mock-department-head",
+        "full_name_th": "Mock Department Head",
+        "department_id": 1,
+        "faculty_id": 1,
+        "is_admin": false,
+        "is_department_head": true
     }
 ]
