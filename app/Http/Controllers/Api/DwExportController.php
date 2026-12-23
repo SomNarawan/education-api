@@ -22,58 +22,56 @@ class DwExportController extends Controller
 
     public function syncMetadata(): JsonResponse
     {
-        return ApiResponse::success($this->metadata->summary(), 'OK');
+        return ApiResponse::success($this->metadata->summary());
     }
 
     public function departments(): JsonResponse
     {
-        return ApiResponse::success($this->dimensions->departments(), 'OK');
+        return ApiResponse::success($this->dimensions->departments());
     }
 
     public function curriculums(DwCurriculumExportRequest $request): JsonResponse
     {
         return ApiResponse::success(
             $this->dimensions->curriculums($request->includeCmis()),
-            'OK',
         );
     }
 
     public function academicTerms(): JsonResponse
     {
-        return ApiResponse::success($this->dimensions->academicTerms(), 'OK');
+        return ApiResponse::success($this->dimensions->academicTerms());
     }
 
     public function schools(): JsonResponse
     {
-        return ApiResponse::success($this->dimensions->schools(), 'OK');
+        return ApiResponse::success($this->dimensions->schools());
     }
 
     public function admissionChannels(): JsonResponse
     {
-        return ApiResponse::success($this->dimensions->admissionChannels(), 'OK');
+        return ApiResponse::success($this->dimensions->admissionChannels());
     }
 
     public function advisors(DwAdvisorExportRequest $request): JsonResponse
     {
         return ApiResponse::success(
             $this->dimensions->advisors($request->includeCmis()),
-            'OK',
         );
     }
 
     public function subjects(): JsonResponse
     {
-        return ApiResponse::success($this->dimensions->subjects(), 'OK');
+        return ApiResponse::success($this->dimensions->subjects());
     }
 
     public function planSlots(): JsonResponse
     {
-        return ApiResponse::success($this->dimensions->planSlots(), 'OK');
+        return ApiResponse::success($this->dimensions->planSlots());
     }
 
     public function grades(): JsonResponse
     {
-        return ApiResponse::success($this->dimensions->grades(), 'OK');
+        return ApiResponse::success($this->dimensions->grades());
     }
 
     public function students(DwIncrementalExportRequest $request): JsonResponse
@@ -85,7 +83,6 @@ class DwExportController extends Controller
                 $request->updatedSince(),
                 $request->includeDeleted(),
             ),
-            'OK',
         );
     }
 
@@ -98,7 +95,6 @@ class DwExportController extends Controller
                 $request->updatedSince(),
                 $request->includeDeleted(),
             ),
-            'OK',
         );
     }
 
@@ -111,7 +107,6 @@ class DwExportController extends Controller
                 $request->updatedSince(),
                 $request->includeDeleted(),
             ),
-            'OK',
         );
     }
 
@@ -124,7 +119,6 @@ class DwExportController extends Controller
                 $request->updatedSince(),
                 $request->includeDeleted(),
             ),
-            'OK',
         );
     }
 }

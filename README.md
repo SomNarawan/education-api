@@ -288,6 +288,7 @@ docker compose exec -u www-data backend php artisan grades:recalculate
 | `POST /api/auth/portal-login` | ไม่ใช้ JWT; รับ `exchangeToken`, `intranetToken` และ `role` จาก ENG Main (จำกัด 10 ครั้ง/นาที) |
 | `/api/mock-login/*` | ไม่ใช้ JWT แต่เปิดได้เฉพาะเมื่อ `MOCK_LOGIN_ENABLED=true` (ทุก `APP_ENV`) บน production ต้องเป็น `false` ยกเว้นใช้แทน portal ชั่วคราวตอน ENG Main ล่ม ส่วน `MOCK_LOGIN_STUDENT_ENABLED=true` เปิดเฉพาะฝั่งนิสิต โดย staff ยังต้องเข้าผ่าน portal และ token นิสิตเรียกได้เฉพาะ endpoint ใน `mock_login.student_routes` |
 | `/api/portal-main-student/*` | Header `X-API-KEY: <PORTAL_MAIN_API_KEY>` |
+| `/api/dw/v1/*` | Header `X-API-KEY: <DW_API_KEY>` (read-only สำหรับระบบคลังข้อมูล) |
 | `/api/*` อื่นทั้งหมด | Header `Authorization: Bearer <jwt-token>` |
 
 JWT config อยู่ใน `config/jwt.php` รองรับ `JWT_SECRET`, `JWT_ALGORITHM`, `JWT_REQUIRE_EXPIRATION` และค่าเสริม `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_LEEWAY`
@@ -366,6 +367,7 @@ php artisan route:list --path=api --except-vendor
 | Master data | `/api/titles`, `/api/admission-channels`, `/api/high-schools`, `/api/relationships`, `/api/student-statuses`, `/api/note-types` | CRUD และเปลี่ยนสถานะข้อมูลอ้างอิง |
 | Organization | `GET /api/system-faculties/all`, `GET /api/system-departments/all`, `POST .../sync`, `GET /api/syncs`, `GET /api/syncs/history` | ข้อมูลคณะ/ภาควิชา ผล sync ล่าสุดของแต่ละประเภท และประวัติ sync ทุกครั้ง |
 | Portal Main | `/api/portal-main-student/*` | ตรวจสอบ ดึง และค้นหาผู้ใช้สำหรับระบบอื่น |
+| Data Warehouse | `/api/dw/v1/*` | ส่งออกข้อมูลอ้างอิง นิสิต เกรด และแผนการเรียนแบบ read-only สำหรับ ETL (14 endpoints) |
 | Health | `GET /api/health` | ตรวจ DB, migration, queue, storage, frontend และ external APIs |
 
 ค่า `{type}` ของ list-of-values ที่รองรับ:
