@@ -203,7 +203,13 @@ class DwDimensionExportService
         $attemptDir = dirname(StudentDataPaths::gradeAttempts(0));
 
         foreach ($this->jsonFiles->files($attemptDir) as $path) {
-            $decoded = $this->jsonFiles->read($path);
+            try {
+                $decoded = $this->jsonFiles->read($path);
+            } catch (Throwable $exception) {
+                report($exception);
+
+                continue;
+            }
 
             if (! is_array($decoded)) {
                 continue;
@@ -401,12 +407,13 @@ class DwDimensionExportService
 
             try {
                 [$planRows] = $this->studyPlanPayload->coursesAndTotalCredits($payload, $studyPlanId);
-            } catch (Throwable) {
+                $hourNodeIds = $this->studyPlans->hourRequirementNodeIds($studyPlanId);
+                $planRows = PlanSlots::withCreditUnits($planRows, $hourNodeIds);
+            } catch (Throwable $exception) {
+                report($exception);
+
                 continue;
             }
-
-            $hourNodeIds = $this->studyPlans->hourRequirementNodeIds($studyPlanId);
-            $planRows = PlanSlots::withCreditUnits($planRows, $hourNodeIds);
 
             foreach ($planRows as $slot) {
                 if (! is_array($slot)) {
@@ -468,18 +475,20 @@ class DwDimensionExportService
             try {
                 $selectedPlan = $this->studyPlanPayload->selected($payload, $studyPlanId);
                 [$planRows] = $this->studyPlanPayload->coursesAndTotalCredits($payload, $studyPlanId);
-            } catch (Throwable) {
+                $hourNodeIds = $this->studyPlans->hourRequirementNodeIds($studyPlanId);
+                $annotatedRows = DwPlanSlotHelper::annotateSlots(
+                    $studyPlanId,
+                    PlanSlots::withCreditUnits($planRows, $hourNodeIds),
+                );
+            } catch (Throwable $exception) {
+                report($exception);
+
                 continue;
             }
 
             $curriculumId = isset($selectedPlan['curriculum_id']) && is_numeric($selectedPlan['curriculum_id'])
                 ? (int) $selectedPlan['curriculum_id']
                 : null;
-            $hourNodeIds = $this->studyPlans->hourRequirementNodeIds($studyPlanId);
-            $annotatedRows = DwPlanSlotHelper::annotateSlots(
-                $studyPlanId,
-                PlanSlots::withCreditUnits($planRows, $hourNodeIds),
-            );
 
             foreach ($annotatedRows as $slot) {
                 $hasYear = isset($slot['plan_study_year']) && is_numeric($slot['plan_study_year']);

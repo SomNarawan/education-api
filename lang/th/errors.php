@@ -36,6 +36,7 @@ return [
         'portal_role_forbidden' => 'บัญชีนี้ไม่มีสิทธิ์ใช้งานระบบในบทบาทที่เลือก',
         'portal_token_used' => 'โทเคนจากพอร์ทัลหมดอายุหรือถูกใช้ไปแล้ว กรุณาเข้าสู่ระบบจากพอร์ทัลอีกครั้ง',
         'portal_unavailable' => 'ระบบกลางไม่ตอบสนอง กรุณาลองใหม่อีกครั้งภายหลัง',
+        'dw_api_key_invalid' => 'คีย์สำหรับเชื่อมต่อคลังข้อมูลไม่ถูกต้องหรือไม่ได้ระบุ',
     ],
 
     // Another system could not give its data. :system is a name from 'systems'.

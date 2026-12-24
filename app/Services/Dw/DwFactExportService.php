@@ -258,6 +258,7 @@ class DwFactExportService
             }
 
             $planRows = $this->planRowsForStudent($student);
+            $creditUnitByCode = $this->creditUnitMap($planRows ?? []);
 
             $grouped = [];
 
@@ -289,10 +290,16 @@ class DwFactExportService
                     : ($entryYearCe !== null ? max(1, $yearCe - $entryYearCe + 1) : 1);
 
                 $termCredits = array_sum(array_map(
-                    fn (array $attempt): float => ($attempt['enrollment_type'] ?? 'credit') === 'credit'
-                        && in_array($attempt['grade_letter'] ?? '', GradeValues::PASS_GRADES, true)
-                            ? (float) ($attempt['credit'] ?? 0)
-                            : 0.0,
+                    function (array $attempt) use ($creditUnitByCode): float {
+                        $code = GradeValues::normalizeCode($attempt['course_code'] ?? '');
+                        $gradeLetter = strtoupper(trim((string) ($attempt['grade_letter'] ?? '')));
+
+                        return ($attempt['enrollment_type'] ?? 'credit') === 'credit'
+                            && ($creditUnitByCode[$code] ?? 'credits') !== 'hours'
+                            && in_array($gradeLetter, GradeValues::PASS_GRADES, true)
+                                ? (float) ($attempt['credit'] ?? 0)
+                                : 0.0;
+                    },
                     $termAttempts,
                 ));
                 $cumulativePassedCredits += $termCredits;
@@ -547,7 +554,14 @@ class DwFactExportService
 
     private function sortedAttempts(int $studentId): array
     {
-        $attempts = $this->attemptStore->attempts($studentId) ?? [];
+        try {
+            $attempts = $this->attemptStore->attempts($studentId) ?? [];
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return [];
+        }
+
         usort($attempts, fn (array $left, array $right): int => GradeValues::attemptOrder($left) <=> GradeValues::attemptOrder($right));
 
         return $attempts;
@@ -796,8 +810,10 @@ class DwFactExportService
     private function hasPassedCreditAttempt(array $attempts): bool
     {
         foreach ($attempts as $attempt) {
+            $gradeLetter = strtoupper(trim((string) ($attempt['grade_letter'] ?? '')));
+
             if (($attempt['enrollment_type'] ?? 'credit') === 'credit'
-                && in_array($attempt['grade_letter'] ?? '', GradeValues::PASS_GRADES, true)) {
+                && in_array($gradeLetter, GradeValues::PASS_GRADES, true)) {
                 return true;
             }
         }

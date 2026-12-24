@@ -43,17 +43,41 @@ class DwExportApiTest extends TestCase
     {
         $this->getJson(self::BASE.'/sync-metadata')
             ->assertUnauthorized()
-            ->assertJsonPath('success', false);
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', __('errors.auth.dw_api_key_invalid'));
 
         $this->withHeader('X-API-KEY', 'wrong-key')
             ->getJson(self::BASE.'/sync-metadata')
-            ->assertUnauthorized();
+            ->assertUnauthorized()
+            ->assertJsonPath('message', __('errors.auth.dw_api_key_invalid'));
 
         config(['dw_api.api_key' => null]);
 
         $this->withHeader('X-API-KEY', self::API_KEY)
             ->getJson(self::BASE.'/sync-metadata')
-            ->assertUnauthorized();
+            ->assertUnauthorized()
+            ->assertJsonPath('message', __('errors.auth.dw_api_key_invalid'));
+    }
+
+    public function test_validation_errors_return_thai_messages(): void
+    {
+        $dateResponse = $this->withHeaders(['X-API-KEY' => self::API_KEY])
+            ->getJson(self::BASE.'/students?updated_since=not-a-date')
+            ->assertUnprocessable();
+
+        $this->assertStringContainsString(
+            'เวลาที่อัปเดตตั้งแต่',
+            (string) $dateResponse->json('message'),
+        );
+
+        $cmisResponse = $this->withHeaders(['X-API-KEY' => self::API_KEY])
+            ->getJson(self::BASE.'/curriculums?include_cmis=invalid')
+            ->assertUnprocessable();
+
+        $this->assertStringContainsString(
+            'รวมข้อมูลจาก CMIS',
+            (string) $cmisResponse->json('message'),
+        );
     }
 
     public function test_sync_metadata_and_reference_dimensions_export_raw_data(): void
@@ -374,6 +398,9 @@ class DwExportApiTest extends TestCase
         $this->assertTrue($snapshots[1]['is_latest_term']);
         $this->assertSame('off_plan', $snapshots[1]['plan_status']);
         $this->assertSame(2.33, $snapshots[1]['gpax_cumulative']);
+        // 02204399 (200 training hours) must not inflate term_credits or cumulative_credits.
+        $this->assertSame(3, $snapshots[1]['term_credits']);
+        $this->assertSame(6, $snapshots[1]['cumulative_credits']);
         $this->assertSame($s2NoGrades, $snapshots[2]['student_id']);
         $this->assertTrue($snapshots[2]['is_latest_term']);
         $this->assertSame('n_a', $snapshots[2]['plan_status']);

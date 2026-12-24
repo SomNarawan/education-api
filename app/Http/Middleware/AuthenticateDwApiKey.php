@@ -16,7 +16,7 @@ class AuthenticateDwApiKey
 
         if (! $configuredKey || ! $providedKey || ! hash_equals((string) $configuredKey, (string) $providedKey)) {
             return ApiResponse::error(
-                'Invalid or missing DW API key',
+                __('errors.auth.dw_api_key_invalid'),
                 Response::HTTP_UNAUTHORIZED
             );
         }

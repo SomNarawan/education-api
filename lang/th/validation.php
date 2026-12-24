@@ -6,6 +6,7 @@ return [
         'numeric' => ':attribute ต้องมีค่าระหว่าง :min ถึง :max',
     ],
     'boolean' => ':attribute ต้องเป็น true หรือ false',
+    'date' => ':attribute ต้องเป็นวันที่ที่ถูกต้อง',
     'date_format' => ':attribute ต้องมีรูปแบบ :format',
     'digits' => ':attribute ต้องเป็นตัวเลข :digits หลัก',
     'distinct' => ':attribute มีค่าซ้ำกัน',
@@ -137,5 +138,9 @@ return [
         'reference_date' => 'วันที่อ้างอิง',
         'sync_type' => 'ประเภทการซิงก์',
         'type' => 'ประเภทข้อมูล',
+        'after_id' => 'รหัสอ้างอิงเริ่มต้น',
+        'updated_since' => 'เวลาที่อัปเดตตั้งแต่',
+        'include_deleted' => 'รวมข้อมูลที่ถูกลบ',
+        'include_cmis' => 'รวมข้อมูลจาก CMIS',
     ],
 ];
