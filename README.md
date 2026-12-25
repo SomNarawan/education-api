@@ -286,7 +286,7 @@ docker compose exec -u www-data backend php artisan grades:recalculate
 | `/up` | ไม่ใช้ JWT; Laravel built-in health route |
 | `GET /api/health` | ไม่ใช้ JWT; ส่ง health token เมื่อต้องการรายละเอียด |
 | `POST /api/auth/portal-login` | ไม่ใช้ JWT; รับ `exchangeToken`, `intranetToken` และ `role` จาก ENG Main (จำกัด 10 ครั้ง/นาที) |
-| `/api/mock-login/*` | ไม่ใช้ JWT แต่เปิดได้เฉพาะเมื่อ `MOCK_LOGIN_ENABLED=true` (ทุก `APP_ENV`) บน production ต้องเป็น `false` ยกเว้นใช้แทน portal ชั่วคราวตอน ENG Main ล่ม ส่วน `MOCK_LOGIN_STUDENT_ENABLED=true` เปิดเฉพาะฝั่งนิสิต โดย staff ยังต้องเข้าผ่าน portal และ token นิสิตเรียกได้เฉพาะ endpoint ใน `mock_login.student_routes` |
+| `/api/mock-login/*` | ไม่ใช้ JWT แต่เปิดได้เฉพาะเมื่อ `MOCK_LOGIN_ENABLED=true` (ทุก `APP_ENV`) บน production ต้องเป็น `false` ยกเว้นใช้แทน portal ชั่วคราวตอน ENG Main ล่ม ส่วน `MOCK_LOGIN_STUDENT_ENABLED=true` เปิดเฉพาะฝั่งนิสิต โดย staff ยังต้องเข้าผ่าน portal และ token นิสิตเรียกได้เฉพาะ endpoint ใน `mock_login.student_routes` ส่วน `/api/mock-login/system-teacher/{nontriId}?admin=1&department_head=1` เพิ่ม role `admin` / `department_head` ให้ token (หรือตั้ง `is_admin` / `is_department_head` ของผู้ใช้ใน `resources/mocks/mock-login.json`) และ `department_head` ใช้ไม่ได้เมื่อ `APP_ENV=production` |
 | `/api/portal-main-student/*` | Header `X-API-KEY: <PORTAL_MAIN_API_KEY>` |
 | `/api/dw/v1/*` | Header `X-API-KEY: <DW_API_KEY>` (read-only สำหรับระบบคลังข้อมูล) |
 | `/api/*` อื่นทั้งหมด | Header `Authorization: Bearer <jwt-token>` |
@@ -598,3 +598,43 @@ erDiagram
 ```
 
 `curriculum_id`, `study_plan_id` และ `teacher_id` ใน `students` เป็นรหัสจากระบบภายนอก จึงไม่มี model ปลายทางภายในโปรเจกต์นี้
+
+## Advisor Dashboard กับ student_dw
+
+หน้า Advisor Dashboard และ Department Dashboard (`/api/students/advisor-summary` และ `/api/students/department-dashboard`)
+อ่านข้อมูลนิสิตจาก `student_dw` เวอร์ชัน 1.2: อาจารย์ที่ปรึกษา สถานะ ชั้นปี GPAX เกรด แผนการเรียน และสถานะตามแผน
+ที่ยังมาจาก Education มีแค่รหัสนิสิตในระบบ (ใช้กดเปิดหน้านิสิต) รหัสวิชาสำหรับถามวิชาที่ต้องเรียนก่อน สิทธิ์ผู้ใช้
+และปฏิทินการศึกษา ภาควิชาจับคู่ด้วยเลข โดย `dim_department.department_key` ต้องเป็นเลขเดียวกับ `system_departments.id` ของ Education และอาจารย์จับคู่ `dim_advisor.advisor_code` กับรหัสผู้ใช้ (nontri id)
+ตั้งค่า `ADVISOR_DW_HOST`, `ADVISOR_DW_PORT`, `ADVISOR_DW_DATABASE`,
+`ADVISOR_DW_USERNAME`, `ADVISOR_DW_PASSWORD` ด้วยค่าฐานรายงานของแต่ละ environment
+และให้ Education API เข้าถึง host ของฐานรายงานได้ ถ้าไม่ได้ตั้ง `ADVISOR_DW_HOST` dashboard จะเปิดได้แต่ไม่มีข้อมูล
+
+ตั้งค่าชุดเดียวกันได้ทั้งในเครื่องและบน server
+
+- ในเครื่องที่ใช้ MySQL ของ Compose ตัวเดียวกับ Education และมี `student_dw` อยู่ใน MySQL ตัวนั้น ให้ใช้
+  `ADVISOR_DW_HOST=mysql` และพอร์ต `3306` หากรันฐานรายงานแยก ให้ใช้ host หรือชื่อ service ที่ container
+  `backend` เข้าถึงได้ ใส่ค่าใน `.env.localdeploy` แล้วสร้าง container `backend` ใหม่เพื่อรับค่าที่เปลี่ยน
+- บน server ให้ตั้งค่าสำหรับ MySQL ของสภาพแวดล้อมนั้นผ่าน environment ของ Education API
+  โดยใช้เพียงชื่อ host ใน `ADVISOR_DW_HOST` และแยกพอร์ตไว้ที่ `ADVISOR_DW_PORT`
+
+| พารามิเตอร์ | ข้อมูลที่ API คืน |
+|---|---|
+| `scope=advisor` (ค่าเริ่มต้น) | นิสิตกำลังศึกษาที่อาจารย์ผู้ล็อกอินรับผิดชอบ |
+| `scope=department` | นิสิตกำลังศึกษาในภาคตาม `department_id` ที่ Education รับจากโปรไฟล์ผู้ใช้ ต้องมีสิทธิ์ `department_head` จาก ENG Main |
+
+ค่าเริ่มต้นของ `PORTAL_ROLE_MAP` ไม่มี mapping ของหัวหน้าภาค เมื่อ ENG Main ระบุชื่อสิทธิ์หัวหน้าภาค ให้เพิ่ม mapping ชื่อนั้นไปยัง `department_head` ใน
+`PORTAL_ROLE_MAP` ของเซิร์ฟเวอร์เอง และคงสิทธิ์ `teacher` สำหรับการเข้าใช้งานระบบจากหน้าอาจารย์
+
+- ตารางวิชาค้างใช้รหัสวิชาและรุ่นที่มีข้อมูลจริง นับคนหนึ่งครั้งต่อวิชาและรุ่น สาเหตุอ้างอิงสถานะวิชาในแผนและ `dim_grade.is_pass`, `dim_grade.is_withdrawn`
+- เวอร์ชัน 1.2 แยกการลงทะเบียน audit ออกจาก credit และแยกหน่วย credits/hours การเรียน audit และชั่วโมงฝึกงานไม่ถูกนำไปคำนวณ GPA
+- สถานะและอาจารย์ที่ปรึกษาย้อนหลังอ้างอิง `fact_student_term_snapshot` ของปีและภาคที่เลือก วิชาที่ถึงกำหนดอ้างอิง `planned_term_key` และสถานะวิชาปัจจุบันอ้างอิง `fact_student_plan.is_on_plan` และ `plan_course_status`
+- ปีและภาคการศึกษาอ้างอิง `dim_academic_term` (ภาคต้น ปลาย และฤดูร้อน) ส่วนวันที่เริ่มและสิ้นสุดภาคยังใช้ปฏิทินการศึกษาที่ซิงก์จาก CMIS
+- รายชื่อนิสิตและสัดส่วนตามแผนใช้ snapshot ของภาคที่เลือก หรือ snapshot ล่าสุดเมื่อเลือกทุกปีการศึกษา
+- ช่วง GPAX คำนวณจาก `gpax_cumulative` ของ snapshot โดยตรง พร้อม `gpax_latest_result_term` และ `gpax_reference_term` เพื่อบอกภาคล่าสุดที่มีผลการเรียนจริงและภาคของข้อมูลทะเบียน ส่วนกลุ่มเสี่ยงยังใช้ `is_at_risk` ของ snapshot และ GPA รายชั้นปีคำนวณจากหน่วยกิตที่นับเกรดในทุกชั้นปีที่มีข้อมูล
+- ปฏิทินของหลักสูตรจับคู่กับ CMIS ผ่าน `map_source_course` หากตรวจสอบไม่ได้จะแสดงในกลุ่มไม่ทราบปฏิทิน
+- ผู้จบการศึกษาสะสมใช้ snapshot ล่าสุดของแต่ละคนจนถึงภาคที่เลือก ส่วนยอดผู้จบในภาพรวมรายภาคนับเฉพาะ snapshot ของภาคนั้น
+- คอลัมน์วิชาที่ต้องเรียนก่อนอ่านเงื่อนไขตาม `subject_id` ของเวอร์ชันที่อยู่ในแผน หน้าเว็บเรียก `POST /api/students/advisor-dashboard/prerequisites` ให้ Education ดึงจาก CMIS เป็นชุด
+
+`GET /api/students/advisor-dashboard/source-status/cmis` ตรวจว่า CMIS ตอบคำขอวิชาที่ต้องเรียนก่อนได้หรือไม่ (`ready`, `unavailable` หรือ `not_configured`) หน้าเว็บใช้ผลนี้ในคอลัมน์วิชาที่ต้องเรียนก่อน
+
+Education ไม่มีตารางของตัวเองใน `student_dw` และไม่เขียนลงฐานนี้ ตัว API อ่านอย่างเดียว บัญชีใน `ADVISOR_DW_USERNAME` จึงต้องการสิทธิ์ `SELECT` เท่านั้น

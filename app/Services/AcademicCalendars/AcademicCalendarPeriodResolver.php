@@ -147,6 +147,36 @@ class AcademicCalendarPeriodResolver
         );
     }
 
+    /**
+     * Every dated term of one calendar, oldest first.
+     *
+     * @return list<array{academic_year: int, semester_order: int, start_date: string, end_date: string}>
+     */
+    public function terms(string $calendarKey): array
+    {
+        $terms = [];
+
+        foreach ($this->calendarStore->all() as $calendar) {
+            foreach ($calendar['payload']['terms'] ?? [] as $term) {
+                $dates = is_array($term) && ($term['curriculum'] ?? null) === $calendarKey ? $this->termDates($term) : null;
+                $semester = $dates === null ? null : $this->standingCalculator->semesterFromTermCode($term['code'] ?? null);
+
+                if ($semester !== null) {
+                    $terms[] = [
+                        'academic_year' => (int) $calendar['academic_year'],
+                        'semester_order' => $semester,
+                        'start_date' => $dates['start']->toDateString(),
+                        'end_date' => $dates['end']->toDateString(),
+                    ];
+                }
+            }
+        }
+
+        usort($terms, fn (array $left, array $right): int => $left['start_date'] <=> $right['start_date']);
+
+        return $terms;
+    }
+
     private function missingCalendarResult(): array
     {
         return $this->result(
